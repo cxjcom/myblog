@@ -1,6 +1,6 @@
 /* ============================================================
    后台控制台：站主登录 + 资料/文章/相册/音乐 统一管理
-   保存通道：本地（dev_server /api/*）自动优先；线上站点走 GitHub API
+   保存通道：云端 Worker 优先；本地 dev_server /api/* 次之；兼容旧 GitHub Token
    ============================================================ */
 "use strict";
 
@@ -52,7 +52,7 @@ async function ghApi(path, opts) {
   return res.json();
 }
 
-/* 保存数据文件：本地走 /api/*，线上走 GitHub Contents API */
+/* 保存数据文件：云端 Worker 优先，本地走 /api/*，兼容旧 GitHub Contents API */
 async function saveData(file, obj, msg) {
   const content = JSON.stringify(obj, null, 2) + "\n";
   const cfToken = sessionStorage.getItem("cfToken");
@@ -86,6 +86,21 @@ async function saveData(file, obj, msg) {
 }
 
 async function uploadImage(name, b64) {
+  const cfToken = sessionStorage.getItem("cfToken");
+  if (window.CLOUD_API && cfToken) {
+    setStatus("上传图片到云端…");
+    const base = String(window.CLOUD_API).replace(/\/+$/, "");
+    const r = await fetch(base + "/api/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfToken },
+      body: JSON.stringify({ name, b64 }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) throw new Error("云端登录已过期，请点击「退出登录」后重新登录再上传");
+    if (!r.ok || !j.ok) throw new Error(j.message || "上传失败");
+    setStatus("✓ 图片已上传到云端");
+    return base + j.path;
+  }
   if (isLocal()) {
     const r = await fetch("/api/upload", {
       method: "POST",
@@ -97,7 +112,7 @@ async function uploadImage(name, b64) {
     setStatus("✓ 图片已上传" + (j.pushed ? "并推送" : ""));
     return j.path;
   }
-  if (!PAT) throw new Error("线上上传需要 GitHub Token");
+  if (!PAT) throw new Error("当前没有云端登录令牌，也不是本地预览。请刷新页面重新云端登录，或在本机运行 scripts/dev_server.py 后再上传");
   setStatus("上传图片到 GitHub 中…");
   await ghApi("assets/img/gallery/" + name, {
     method: "PUT",

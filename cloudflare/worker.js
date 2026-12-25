@@ -1,6 +1,7 @@
 /**
  * 拾光小栈 · Cloudflare Pages 动态后端（_worker.js 高级模式）
  * 能力：公开读取数据 + 密码登录 + 邮箱验证码登录（Brevo API 发信）+ 令牌鉴权写入
+ *       + 相册图片上传（存 KV 的 media:* 键，经 /media/<id> 公开读取）
  *
  * Pages 项目环境变量配置（Settings → 环境变量）：
  *   KV 绑定：BLOG_DATA
@@ -12,6 +13,25 @@
  */
 
 const NAMES = ["profile", "posts", "album", "music", "mood"];
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"]);
+const IMAGE_TYPES = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+};
+const EXT_OF_TYPE = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+  "image/bmp": "bmp",
+};
+const MEDIA_PATH = /^[a-f0-9]{32}\.(jpg|png|gif|webp|avif|bmp)$/;
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Access-Control-Allow-Origin": "*",
@@ -21,6 +41,86 @@ const JSON_HEADERS = {
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: JSON_HEADERS });
+}
+
+function cleanBase64(raw) {
+  const s = String(raw || "");
+  const comma = s.startsWith("data:") ? s.indexOf(",") : -1;
+  return (comma >= 0 ? s.slice(comma + 1) : s).replace(/\s+/g, "");
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+/* 按文件头识别图片类型，不信任客户端传来的 MIME/文件名 */
+function sniffImageType(bytes) {
+  if (bytes.length < 2) return "";
+  const head = String.fromCharCode(...bytes.subarray(0, Math.min(bytes.length, 40)));
+  if (head.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) return "image/gif";
+  if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return "image/webp";
+  if (head.startsWith("BM")) return "image/bmp";
+  if (head.slice(4, 8) === "ftyp" && (head.slice(8, 40).includes("avif") || head.slice(8, 40).includes("avis")))
+    return "image/avif";
+  return "";
+}
+
+async function handleUpload(request, env) {
+  if (!(await verifyToken(request, env))) return json({ ok: false, message: "未登录或登录已过期" }, 401);
+
+  let body;
+  try { body = await request.json(); }
+  catch (e) { return json({ ok: false, message: "请求格式错误" }, 400); }
+
+  const name = String(body.name || "");
+  const extMatch = /\.([a-z0-9]+)$/i.exec(name);
+  const ext = extMatch ? extMatch[1].toLowerCase() : "";
+  if (!IMAGE_EXTENSIONS.has(ext)) {
+    return json({ ok: false, message: "只支持图片文件（jpg/png/gif/webp/avif/bmp）" }, 415);
+  }
+
+  const b64 = cleanBase64(body.b64);
+  if (!b64) return json({ ok: false, message: "缺少图片内容" }, 400);
+  if (b64.length > Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 8) {
+    return json({ ok: false, message: "图片超过 12MB，请先压缩" }, 413);
+  }
+
+  let bytes;
+  try { bytes = base64ToBytes(b64); }
+  catch (e) { return json({ ok: false, message: "图片内容不是有效的 Base64" }, 400); }
+  if (!bytes.length) return json({ ok: false, message: "图片内容为空" }, 400);
+  if (bytes.length > MAX_IMAGE_BYTES) return json({ ok: false, message: "图片超过 12MB，请先压缩" }, 413);
+
+  const type = sniffImageType(bytes);
+  if (!type) return json({ ok: false, message: "文件内容不是受支持的图片格式" }, 415);
+
+  const id = crypto.randomUUID().replace(/-/g, "") + "." + EXT_OF_TYPE[type];
+  await env.BLOG_DATA.put("media:" + id, bytes, { metadata: { contentType: type } });
+  return json({ ok: true, path: "/media/" + id, size: bytes.length, type });
+}
+
+async function serveMedia(pathname, env) {
+  const id = pathname.slice("/media/".length);
+  if (!MEDIA_PATH.test(id)) return json({ ok: false, message: "图片不存在" }, 404);
+
+  const bytes = await env.BLOG_DATA.get("media:" + id, { type: "arrayBuffer", cacheTtl: 86400 });
+  if (!bytes) return json({ ok: false, message: "图片不存在" }, 404);
+
+  const ext = id.slice(id.lastIndexOf(".") + 1);
+  return new Response(bytes, {
+    headers: {
+      "Content-Type": IMAGE_TYPES[ext] || "application/octet-stream",
+      "Content-Length": String(bytes.byteLength),
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Access-Control-Allow-Origin": "*",
+    },
+  });
 }
 
 function b64url(bytes) {
@@ -103,6 +203,17 @@ export default {
 
     const url = new URL(request.url);
     const name = url.pathname.replace(/^\/api\//, "").replace(/\.json$/, "").replace(/^\//, "");
+
+    if (url.pathname === "/api/upload") {
+      if (request.method !== "POST") return json({ ok: false, message: "不支持的请求方法" }, 405);
+      return await handleUpload(request, env);
+    }
+    if (url.pathname.startsWith("/media/")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return json({ ok: false, message: "不支持的请求方法" }, 405);
+      }
+      return await serveMedia(url.pathname, env);
+    }
 
     if (url.pathname === "/api/sendcode" && request.method === "POST") {
       let body;
