@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="intro-open">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,7 +15,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/img/hero/galaxy-cutout.webp?v=1.7.3">
-  <link rel="stylesheet" href="assets/css/style.css?v=2.9.5">
+  <link rel="stylesheet" href="assets/css/style.css?v=2.9.6">
+  <noscript><style>html.intro-open{overflow:auto!important}.intro-gate{display:none!important}</style></noscript>
   <script>
     (function () {
       try {
@@ -28,6 +29,45 @@
   </script>
 </head>
 <body data-page="home">
+  <!-- 进入动画：霓虹星门 -->
+  <div class="intro-gate" id="introGate" role="dialog" aria-modal="true" aria-labelledby="introTitle" tabindex="-1">
+    <div class="intro-bg" aria-hidden="true">
+      <span class="intro-stars"></span>
+      <span class="intro-aurora intro-aurora--a"></span>
+      <span class="intro-aurora intro-aurora--b"></span>
+      <span class="intro-grid"></span>
+      <span class="intro-scan"></span>
+      <span class="intro-scanlines"></span>
+    </div>
+    <div class="intro-hud" aria-hidden="true">
+      <span class="intro-hud-brand"><i class="intro-dot"></i><span data-site-name>拾光小栈</span></span>
+      <span class="intro-hud-status">SYSTEM ONLINE</span>
+    </div>
+    <div class="intro-content">
+      <div class="intro-orb" aria-hidden="true">
+        <span class="intro-ring intro-ring--a"></span>
+        <span class="intro-ring intro-ring--b"></span>
+        <span class="intro-ring intro-ring--c"></span>
+        <span class="intro-core"><span class="intro-core-mark">拾</span></span>
+      </div>
+      <p class="intro-eyebrow">hello_world · 欢迎来到我的数字花园</p>
+      <p class="intro-title" id="introTitle"><span data-site-name>拾光小栈</span></p>
+      <p class="intro-motto">「<span data-profile-motto>记录、思考与热爱</span>」</p>
+      <div class="intro-terminal" aria-hidden="true">
+        <p class="intro-log intro-log--1"><span class="intro-prompt">$</span>boot --garden</p>
+        <p class="intro-log intro-log--2"><span class="intro-ok">[ok]</span>记忆碎片已加载</p>
+        <p class="intro-log intro-log--3"><span class="intro-ok">[ok]</span>灵感引擎已启动</p>
+        <p class="intro-log intro-log--4"><span class="intro-prompt">&gt;</span>你好，世界。</p>
+      </div>
+      <div class="intro-progress" id="introProgress" role="progressbar" aria-label="进入动画加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span class="intro-progress-fill" id="introFill"></span>
+      </div>
+      <div class="intro-status" aria-hidden="true"><span id="introStatus">正在唤醒数字花园</span><span id="introPercent">0%</span></div>
+      <button class="btn btn-primary intro-enter" id="introEnter" type="button" disabled>进入博客 <span class="intro-enter-arrow" aria-hidden="true">→</span></button>
+      <p class="intro-hint">点击进入，开启你的拾光之旅</p>
+    </div>
+  </div>
+
   <a class="skip-link" href="#main">跳到主要内容</a>
 
   <header class="site-header">
@@ -365,10 +405,11 @@
     </div>
   </footer>
 
-  <script src="assets/js/posts.js?v=2.9.5"></script>
-<script src="assets/js/cloud-config.js?v=2.9.5"></script>
-    <script src="assets/js/profile.js?v=2.9.5"></script>
-  <script src="assets/js/main.js?v=2.9.5"></script>
+  <script src="assets/js/posts.js?v=2.9.6"></script>
+<script src="assets/js/cloud-config.js?v=2.9.6"></script>
+    <script src="assets/js/profile.js?v=2.9.6"></script>
+  <script src="assets/js/main.js?v=2.9.6"></script>
+  <script src="assets/js/intro.js?v=2.9.6"></script>
   <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js")})}</script>
 </body>
 </html>
