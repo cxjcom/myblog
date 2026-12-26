@@ -3341,14 +3341,10 @@ button.chip:hover {
 }
 .btn-primary:hover::after { left: 135%; }
 
-/* 栏目眉题：代码注释风 */
+/* 栏目眉题 */
 .kicker {
   font-family: var(--font-mono);
   letter-spacing: 1.5px;
-}
-.kicker::before {
-  content: "// ";
-  opacity: 0.5;
 }
 
 /* 区块标题：激光分隔线 + 游走亮斑 */
