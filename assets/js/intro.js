@@ -1,6 +1,6 @@
 /* ============================================================
    拾光小栈 · 首页进入动画「霓虹星门」
-   星轨环 + 星门溢光 + 超空间星流 Canvas + 终端启动日志。
+   星轨环 + 星门溢光 + 超空间星流与代码星流 Canvas + 终端启动日志。
    动画结束后显示「进入博客」，点击后以穿越星门效果进入首页。
    ============================================================ */
 "use strict";
@@ -73,8 +73,11 @@
       "01010110",
       "0x2f",
     ];
-    let codeBursts = [];
-    let codeTrickle = 0;
+    const CODE_LIFE = 3;
+    let codeStream = [];
+    let codeCount = 0;
+    let codeSlot = 0;
+    let codeSpawnAcc = 0;
 
     const rand = (min, max) => min + Math.random() * (max - min);
     const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
@@ -114,28 +117,32 @@
       }
       warpRadius = Math.hypot(Math.max(warpCx, warpW - warpCx), Math.max(warpCy, warpH - warpCy)) * 1.08;
       if (!warpStars.length) seedWarp();
+      if (!codeStream.length) seedCodeStream();
     }
 
-    function releaseCodeBurst(count, power) {
-      if (!warpCtx) return;
-      const small = warpW < 700;
-      const total = Math.round(count * (small ? 0.58 : 1));
-      const scale = Math.max(0.72, Math.min(1.25, warpW / 1280));
-      for (let i = 0; i < total; i++) {
-        codeBursts.push({
-          text: CODE_SNIPPETS[(Math.random() * CODE_SNIPPETS.length) | 0],
-          angle: Math.random() * TAU,
-          radius: rand(34, small ? 72 : 116),
-          speed: rand(165, 520) * power * (small ? 0.82 : 1),
-          delay: Math.random() < 0.3 ? rand(0, 0.32) : 0,
-          age: 0,
-          life: rand(1.15, 2.05) * (power > 1 ? 0.92 : 1),
-          size: rand(9, 16.5) * scale * (Math.random() < 0.14 ? 1.35 : 1),
-          rotation: rand(-0.5, 0.5),
-          alpha: rand(0.52, 0.95) * (power > 1 ? 1 : 0.86),
-          color: (Math.random() * WARP_COLORS.length) | 0,
-          weight: Math.random() < 0.28 ? 800 : 600,
-        });
+    function makeCodeParticle(slot) {
+      return {
+        /* 黄金角序列：新代码依次错开约 137.5°，长期看 360° 均匀铺开 */
+        baseAngle: (slot * 2.399963229728653) % TAU,
+        age: 0,
+        text: CODE_SNIPPETS[slot % CODE_SNIPPETS.length],
+        color: slot % WARP_COLORS.length,
+        weight: slot % 3 === 0 ? 800 : 600,
+        scale: rand(0.9, 1.16),
+        alpha: rand(0.68, 0.98),
+      };
+    }
+
+    /* 代码从第一帧就存在：按固定时距、固定数量释放，并均匀铺满 360° */
+    function seedCodeStream() {
+      codeCount = Math.max(22, Math.min(42, Math.round(warpW / 36)));
+      codeSlot = 0;
+      codeSpawnAcc = (CODE_LIFE / codeCount) * 0.5;
+      codeStream = [];
+      for (let i = 0; i < codeCount; i++) {
+        const p = makeCodeParticle(codeSlot++);
+        p.age = CODE_LIFE - ((i + 0.5) / codeCount) * CODE_LIFE;
+        codeStream.push(p);
       }
     }
 
@@ -200,42 +207,40 @@
       }
 
       if (dt > 0) {
-        for (const p of codeBursts) {
-          if (p.delay > 0) {
-            p.delay -= dt;
-            continue;
-          }
-          p.age += dt;
-          p.radius += (p.speed + p.age * 145) * dt;
-        }
-        codeBursts = codeBursts.filter((p) => p.delay > 0 || p.age < p.life);
-
-        if (ready && !leaving) {
-          codeTrickle -= dt;
-          if (codeTrickle <= 0) {
-            releaseCodeBurst(warpW < 700 ? 10 : 20, 0.68);
-            codeTrickle = rand(1.05, 1.7);
-          }
+        const codeDt = dt * (leaving ? 3.6 : 1);
+        for (const p of codeStream) p.age += codeDt;
+        codeStream = codeStream.filter((p) => p.age < CODE_LIFE);
+        codeSpawnAcc += codeDt;
+        const interval = CODE_LIFE / codeCount;
+        while (codeSpawnAcc >= interval) {
+          codeSpawnAcc -= interval;
+          codeStream.push(makeCodeParticle(codeSlot++));
         }
       }
 
-      for (const p of codeBursts) {
-        if (p.delay > 0) continue;
-        const fade = Math.min(1, p.age / 0.12, (p.life - p.age) / 0.55);
+      for (const p of codeStream) {
+        const prog = p.age / CODE_LIFE;
+        if (prog <= 0.1 || prog >= 0.999) continue;
+        const fade = Math.max(0, Math.min(1, (prog - 0.1) / 0.18, (1 - prog) / 0.16));
         if (fade <= 0) continue;
-        const x = warpCx + Math.cos(p.angle) * p.radius;
-        const y = warpCy + Math.sin(p.angle) * p.radius;
+        const angle = p.baseAngle + prog * 0.16;
+        const radius = warpRadius * (0.035 + 0.965 * Math.pow(prog, 1.9));
+        const x = warpCx + Math.cos(angle) * radius;
+        const y = warpCy + Math.sin(angle) * radius;
+        if (x < -360 || x > warpW + 360 || y < -160 || y > warpH + 160) continue;
+        const small = warpW < 700;
+        const size = (small ? 6.5 : 8.2) * p.scale + (small ? 8.5 : 13.5) * Math.pow(prog, 1.35);
         const color = WARP_COLORS[p.color % WARP_COLORS.length];
-        const alpha = Math.min(1, p.alpha * fade * (leaving ? 1.08 : 1));
+        const alpha = Math.min(1, p.alpha * fade * (0.45 + prog * 0.55) * (leaving ? 1.15 : 1));
         warpCtx.save();
         warpCtx.translate(x, y);
-        warpCtx.rotate(p.rotation);
-        warpCtx.font = p.weight + " " + p.size.toFixed(1) + "px ui-monospace, 'Cascadia Code', Consolas, monospace";
+        warpCtx.rotate(Math.sin(p.baseAngle) * 0.18 + (prog - 0.5) * 0.08);
+        warpCtx.font = p.weight + " " + size.toFixed(1) + "px ui-monospace, 'Cascadia Code', Consolas, monospace";
         warpCtx.textAlign = "center";
         warpCtx.textBaseline = "middle";
         warpCtx.lineJoin = "round";
-        warpCtx.strokeStyle = rgba(color, alpha * 0.16);
-        warpCtx.lineWidth = Math.max(2, p.size * 0.22);
+        warpCtx.strokeStyle = rgba(color, alpha * 0.13);
+        warpCtx.lineWidth = Math.max(2, size * 0.2);
         warpCtx.strokeText(p.text, 0, 0);
         warpCtx.fillStyle = rgba(color, alpha);
         warpCtx.fillText(p.text, 0, 0);
@@ -275,8 +280,6 @@
     function finishBoot() {
       if (ready || leaving) return;
       ready = true;
-      codeTrickle = 1.1;
-      if (!reduce && warpCtx) releaseCodeBurst(warpW < 700 ? 88 : 160, 1);
       setProgress(1);
       if (status) status.textContent = "欢迎回来 · 旅程即将开始";
       gate.classList.add("is-ready");
@@ -306,7 +309,6 @@
     function leave() {
       if (!ready || leaving) return;
       leaving = true;
-      if (!reduce && warpCtx) releaseCodeBurst(warpW < 700 ? 105 : 230, 1.55);
       cancelAnimationFrame(rafId);
       root.classList.remove("intro-open");
       gate.classList.add("is-leaving");
