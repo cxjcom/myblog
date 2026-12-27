@@ -82,6 +82,7 @@
           main.setAttribute("tabindex", "-1");
           main.focus({ preventScroll: true });
         }
+        document.dispatchEvent(new CustomEvent("intro:closed"));
       };
 
       if (reduce) cleanup();

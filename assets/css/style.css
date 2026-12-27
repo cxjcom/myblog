@@ -152,6 +152,14 @@ button {
   overflow: hidden;
   pointer-events: none;
 }
+.meteor-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 
 /* 顶部隐没的荧光网格 */
 .neon-grid {

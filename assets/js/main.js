@@ -73,17 +73,266 @@ function initDecor() {
 }
 
 /* ---------------- 霓虹装饰层 ----------------
-   固定背景：暗夜网格 + 双色光晕 + 扫描光线，纯 CSS 动效 */
+   固定背景：暗夜网格 + 双色光晕 + 扫描光线 + 动态流星雨（Canvas） */
 function initBackdrop() {
   $$(".neon-scene").forEach((el) => el.remove());
   document.body.insertAdjacentHTML(
     "beforeend",
     `<div class="neon-scene" aria-hidden="true">
+      <canvas class="meteor-canvas"></canvas>
       <div class="neon-grid"></div>
       <div class="glow-orb o1"></div>
       <div class="glow-orb o2"></div>
       <div class="neon-scan"></div>
     </div>`
+  );
+}
+
+/* ---------------- 动态流星雨背景（Canvas） ----------------
+   放在 .neon-scene 里、所有正文与卡片的下方：
+   不接收鼠标事件、不进入无障碍树、不使用 DOM 文本，避免干扰阅读。 */
+function initMeteorShower() {
+  const canvas = $(".meteor-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext && canvas.getContext("2d");
+  if (!ctx) return;
+
+  const TAU = Math.PI * 2;
+  const PALETTES = {
+    dark: {
+      stars: [[215, 255, 230], [23, 247, 0], [0, 229, 255], [255, 255, 255], [155, 255, 185]],
+      meteors: [[23, 247, 0], [0, 229, 255], [205, 255, 225], [95, 255, 175]],
+      starAlpha: 0.95,
+      meteorAlpha: 1,
+      glow: true,
+    },
+    light: {
+      stars: [[0, 130, 65], [0, 148, 170], [25, 115, 80], [0, 168, 40]],
+      meteors: [[0, 145, 70], [0, 140, 165], [0, 120, 105], [28, 160, 90]],
+      starAlpha: 0.72,
+      meteorAlpha: 0.8,
+      glow: false,
+    },
+  };
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let stars = [];
+  let meteors = [];
+  let rafId = 0;
+  let lastTime = 0;
+  let resizeTimer = 0;
+
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+  const currentPalette = () =>
+    document.documentElement.dataset.theme === "dark" ? PALETTES.dark : PALETTES.light;
+
+  function makeMeteor(initial) {
+    const angle = rand(0.36, 0.68);
+    const speed = rand(300, 900);
+    const bright = Math.random() < 0.16;
+    let x;
+    let y;
+    if (initial) {
+      x = rand(-width * 0.08, width * 1.04);
+      y = Math.pow(Math.random(), 1.15) * height * 0.98;
+    } else if (Math.random() < 0.56) {
+      x = rand(-width * 0.12, width * 1.08);
+      y = -rand(20, height * 0.22);
+    } else {
+      x = width + rand(20, width * 0.22);
+      y = rand(-height * 0.05, height * 0.58);
+    }
+    return {
+      x,
+      y,
+      angle,
+      speed,
+      len: rand(70, 210) * (bright ? 1.55 : 1),
+      width: bright ? rand(1.6, 2.6) : rand(0.65, 1.3),
+      alpha: bright ? rand(0.62, 0.94) : rand(0.28, 0.68),
+      colorIndex: (Math.random() * 4) | 0,
+      big: bright,
+      age: 0,
+      ttl: rand(5.5, 10),
+      vx: 0,
+      vy: 0,
+    };
+  }
+
+  function settleMeteor(m) {
+    m.vx = -Math.cos(m.angle) * m.speed;
+    m.vy = Math.sin(m.angle) * m.speed;
+    return m;
+  }
+
+  function seedScene() {
+    const area = width * height;
+    const starCount = Math.max(70, Math.min(240, Math.round(area / 7000)));
+    const meteorCount = Math.max(24, Math.min(76, Math.round(area / 20000)));
+    stars = Array.from({ length: starCount }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: rand(0.35, 1.45),
+      base: rand(0.14, 0.58),
+      phase: rand(0, TAU),
+      twinkle: rand(0.5, 2.3),
+      colorIndex: (Math.random() * 5) | 0,
+      big: Math.random() < 0.06,
+    }));
+    meteors = Array.from({ length: meteorCount }, () => settleMeteor(makeMeteor(true)));
+  }
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    seedScene();
+    if (reduceMotion) drawStatic();
+  }
+
+  function stepMeteors(dt) {
+    for (let i = 0; i < meteors.length; i++) {
+      const m = meteors[i];
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      m.age += dt;
+      if (
+        m.age > m.ttl ||
+        m.y - m.len * Math.sin(m.angle) > height + 80 ||
+        m.x + m.len * Math.cos(m.angle) < -90
+      ) {
+        meteors[i] = settleMeteor(makeMeteor(false));
+      }
+    }
+  }
+
+  function drawStars(now, palette) {
+    for (const s of stars) {
+      const twinkle = 0.58 + 0.42 * Math.sin(now * 0.001 * s.twinkle + s.phase);
+      const alpha = s.base * palette.starAlpha * twinkle;
+      const color = palette.stars[s.colorIndex % palette.stars.length];
+      ctx.fillStyle = rgba(color, alpha);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, TAU);
+      ctx.fill();
+      if (s.big) {
+        ctx.strokeStyle = rgba(color, alpha * 0.62);
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(s.x - s.r * 3.6, s.y);
+        ctx.lineTo(s.x + s.r * 3.6, s.y);
+        ctx.moveTo(s.x, s.y - s.r * 3.6);
+        ctx.lineTo(s.x, s.y + s.r * 3.6);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawMeteors(palette) {
+    for (const m of meteors) {
+      const fade = Math.min(1, m.age / 0.28, (m.ttl - m.age) / 0.7);
+      if (fade <= 0) continue;
+      const tailX = m.x + Math.cos(m.angle) * m.len;
+      const tailY = m.y - Math.sin(m.angle) * m.len;
+      const color = palette.meteors[m.colorIndex % palette.meteors.length];
+      const alpha = Math.min(1, m.alpha * fade * palette.meteorAlpha);
+
+      const trail = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
+      trail.addColorStop(0, rgba(color, alpha));
+      trail.addColorStop(0.16, rgba(color, alpha * 0.72));
+      trail.addColorStop(0.52, rgba(color, alpha * 0.24));
+      trail.addColorStop(1, rgba(color, 0));
+
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = m.width;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(tailX, tailY);
+      ctx.stroke();
+
+      if (palette.glow) {
+        ctx.strokeStyle = rgba(color, alpha * 0.11);
+        ctx.lineWidth = m.width * 4.2;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tailX, tailY);
+        ctx.stroke();
+        const halo = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.width * 7.5);
+        halo.addColorStop(0, rgba(color, alpha * 0.32));
+        halo.addColorStop(1, rgba(color, 0));
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.width * 7.5, 0, TAU);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = rgba(color, Math.min(1, alpha * 1.08));
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, Math.max(0.8, m.width * 0.85), 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  function draw(now) {
+    const palette = currentPalette();
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    ctx.globalCompositeOperation = palette.glow ? "lighter" : "source-over";
+    drawStars(now, palette);
+    drawMeteors(palette);
+    ctx.restore();
+  }
+
+  function drawStatic() {
+    meteors = [];
+    draw(0);
+  }
+
+  function frame(now) {
+    if (!lastTime) lastTime = now;
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    stepMeteors(dt);
+    draw(now);
+    rafId = requestAnimationFrame(frame);
+  }
+
+  resize();
+  new MutationObserver(() => {
+    if (reduceMotion) drawStatic();
+  }).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  /* 首页先让场地给进入动画，避免两套动画同时抢性能；进入后再开始流星雨 */
+  if (!reduceMotion) {
+    if (document.getElementById("introGate")) {
+      document.addEventListener(
+        "intro:closed",
+        () => {
+          lastTime = 0;
+          rafId = requestAnimationFrame(frame);
+        },
+        { once: true }
+      );
+    } else {
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+  window.addEventListener(
+    "resize",
+    () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(resize, 140);
+    },
+    { passive: true }
   );
 }
 
@@ -821,6 +1070,7 @@ function initRandomPost() {
 /* ---------------- 启动 ---------------- */
 document.addEventListener("DOMContentLoaded", () => {
   initDecor();
+  initMeteorShower();
   initTheme();
   initNav();
   initSearch();
