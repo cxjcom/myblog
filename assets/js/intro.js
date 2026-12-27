@@ -79,6 +79,10 @@
     let codeSlot = 0;
     let codeSpawnAcc = 0;
     let codeAngles = [];
+    const CODE_FONT_BASE = 26;
+    const CODE_FONT_STACK = "ui-monospace, 'Cascadia Code', Consolas, monospace";
+    const CODE_PALETTE = [WARP_COLORS[0], WARP_COLORS[1], WARP_COLORS[2]];
+    const codeSprites = new Map();
 
     const rand = (min, max) => min + Math.random() * (max - min);
     const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
@@ -96,7 +100,7 @@
     }
 
     function seedWarp() {
-      const count = Math.max(90, Math.min(280, Math.round((warpW * warpH) / 5200)));
+      const count = Math.max(48, Math.min(150, Math.round((warpW * warpH) / 11000)));
       warpStars = Array.from({ length: count }, () => makeWarpStar(true));
     }
 
@@ -104,7 +108,8 @@
       if (!warpCtx) return;
       warpW = window.innerWidth;
       warpH = window.innerHeight;
-      warpDpr = Math.min(window.devicePixelRatio || 1, 1.6);
+      /* 桌面端用 1x 画布兼顾清晰与流畅；手机高 DPI 屏最多 1.5x */
+      warpDpr = Math.min(window.devicePixelRatio || 1, warpW > 900 ? 1 : 1.5);
       warpCanvas.width = Math.round(warpW * warpDpr);
       warpCanvas.height = Math.round(warpH * warpDpr);
       warpCtx.setTransform(warpDpr, 0, 0, warpDpr, 0, 0);
@@ -127,8 +132,7 @@
         baseAngle: codeAngles[slot % codeCount],
         age: 0,
         text: CODE_SNIPPETS[slot % CODE_SNIPPETS.length],
-        color: slot % WARP_COLORS.length,
-        weight: slot % 3 === 0 ? 800 : 600,
+        color: slot % CODE_PALETTE.length,
         scale: rand(0.9, 1.16),
         alpha: rand(0.68, 0.98),
       };
@@ -148,6 +152,36 @@
         const p = makeCodeParticle(codeSlot++);
         p.age = CODE_LIFE - ((i + 0.5) / codeCount) * CODE_LIFE;
         codeStream.push(p);
+      }
+    }
+
+    /* 把代码预渲染成小画布，逐帧只做 drawImage，不再每帧重复排字 */
+    function getCodeSprite(text, colorIndex) {
+      const key = colorIndex + "|" + text;
+      let sprite = codeSprites.get(key);
+      if (sprite) return sprite;
+      const c = document.createElement("canvas");
+      const g = c.getContext("2d");
+      const font = "700 " + CODE_FONT_BASE + "px " + CODE_FONT_STACK;
+      g.font = font;
+      const w = Math.ceil(g.measureText(text).width) + 14;
+      const h = Math.ceil(CODE_FONT_BASE * 1.36);
+      c.width = w;
+      c.height = h;
+      g.font = font;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = rgba(CODE_PALETTE[colorIndex % CODE_PALETTE.length], 1);
+      g.fillText(text, w / 2, h / 2 + CODE_FONT_BASE * 0.03);
+      sprite = { canvas: c, width: w, height: h };
+      codeSprites.set(key, sprite);
+      return sprite;
+    }
+
+    /* 首次绘制前一次性预热所有代码精灵，避免动画第一帧临时生成导致掉帧 */
+    function warmCodeSprites() {
+      for (let c = 0; c < CODE_PALETTE.length; c++) {
+        for (const text of CODE_SNIPPETS) getCodeSprite(text, c);
       }
     }
 
@@ -186,7 +220,7 @@
         const color = WARP_COLORS[s.color % WARP_COLORS.length];
         const alpha = Math.min(1, s.alpha * (0.18 + Math.min(1, r) * 0.82) * (leaving ? 1.45 : 1));
         const width = s.size * (0.45 + r * 0.7);
-        if (r > 0.05) {
+        if (s.big) {
           warpCtx.strokeStyle = rgba(color, alpha * 0.11);
           warpCtx.lineWidth = width * 3.5;
           warpCtx.beginPath();
@@ -200,11 +234,11 @@
         warpCtx.moveTo(headX, headY);
         warpCtx.lineTo(tailX, tailY);
         warpCtx.stroke();
-        warpCtx.fillStyle = rgba(color, Math.min(1, alpha * 1.15));
-        warpCtx.beginPath();
-        warpCtx.arc(headX, headY, Math.max(0.55, s.size * 0.5), 0, TAU);
-        warpCtx.fill();
         if (s.big) {
+          warpCtx.fillStyle = rgba(color, Math.min(1, alpha * 1.15));
+          warpCtx.beginPath();
+          warpCtx.arc(headX, headY, Math.max(0.55, s.size * 0.5), 0, TAU);
+          warpCtx.fill();
           warpCtx.fillStyle = rgba(color, alpha * 0.15);
           warpCtx.beginPath();
           warpCtx.arc(headX, headY, s.size * 4.4, 0, TAU);
@@ -236,20 +270,20 @@
         if (x < -360 || x > warpW + 360 || y < -160 || y > warpH + 160) continue;
         const small = warpW < 700;
         const size = (small ? 6.5 : 8.2) * p.scale + (small ? 8.5 : 13.5) * Math.pow(prog, 1.35);
-        const color = WARP_COLORS[p.color % WARP_COLORS.length];
         const alpha = Math.min(1, p.alpha * fade * (0.45 + prog * 0.55) * (leaving ? 1.15 : 1));
+        const sprite = getCodeSprite(p.text, p.color);
+        const ratio = size / CODE_FONT_BASE;
         warpCtx.save();
         warpCtx.translate(x, y);
         warpCtx.rotate(Math.sin(p.baseAngle) * 0.18 + (prog - 0.5) * 0.08);
-        warpCtx.font = p.weight + " " + size.toFixed(1) + "px ui-monospace, 'Cascadia Code', Consolas, monospace";
-        warpCtx.textAlign = "center";
-        warpCtx.textBaseline = "middle";
-        warpCtx.lineJoin = "round";
-        warpCtx.strokeStyle = rgba(color, alpha * 0.13);
-        warpCtx.lineWidth = Math.max(2, size * 0.2);
-        warpCtx.strokeText(p.text, 0, 0);
-        warpCtx.fillStyle = rgba(color, alpha);
-        warpCtx.fillText(p.text, 0, 0);
+        warpCtx.globalAlpha = alpha;
+        warpCtx.drawImage(
+          sprite.canvas,
+          -sprite.width * ratio * 0.5,
+          -sprite.height * ratio * 0.5,
+          sprite.width * ratio,
+          sprite.height * ratio
+        );
         warpCtx.restore();
       }
       warpCtx.restore();
@@ -270,15 +304,19 @@
 
     if (warpCtx) {
       resizeWarp();
+      warmCodeSprites();
       if (reduce) drawWarp(0);
       else warpRaf = requestAnimationFrame(warpFrame);
       window.addEventListener("resize", onWarpResize, { passive: true });
     }
 
+    let lastProgressStep = -1;
     function setProgress(value) {
       const v = Math.max(0, Math.min(1, value));
+      if (fill) fill.style.transform = "scaleX(" + v.toFixed(4) + ")";
       const n = Math.round(v * 100);
-      if (fill) fill.style.width = n + "%";
+      if (n === lastProgressStep) return;
+      lastProgressStep = n;
       if (percent) percent.textContent = n + "%";
       if (progress) progress.setAttribute("aria-valuenow", String(n));
     }
@@ -316,13 +354,13 @@
       if (!ready || leaving) return;
       leaving = true;
       cancelAnimationFrame(rafId);
-      root.classList.remove("intro-open");
       gate.classList.add("is-leaving");
 
       const cleanup = () => {
         cancelAnimationFrame(warpRaf);
         window.removeEventListener("resize", onWarpResize);
         gate.remove();
+        root.classList.remove("intro-open");
         siblings.forEach((el) => { el.inert = false; });
         const main = document.getElementById("main");
         if (main) {

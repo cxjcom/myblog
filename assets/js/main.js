@@ -1068,7 +1068,7 @@ function initRandomPost() {
 }
 
 /* ---------------- 启动 ---------------- */
-document.addEventListener("DOMContentLoaded", () => {
+function startSite() {
   initDecor();
   initMeteorShower();
   initTheme();
@@ -1091,4 +1091,14 @@ document.addEventListener("DOMContentLoaded", () => {
     initBlog();
     initArchive();
   });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  /* 首页进入动画期间不初始化重动画（星空彗星、光标光晕、打字机等），
+     动画关闭后再启动站点，避免与进入动画争抢主线程和合成层。 */
+  if (document.getElementById("introGate")) {
+    document.addEventListener("intro:closed", startSite, { once: true });
+  } else {
+    startSite();
+  }
 });
