@@ -153,7 +153,8 @@
 
     function drawWarp(dt) {
       if (!warpCtx) return;
-      const boost = leaving ? 9 : ready ? 0.55 : 1.15;
+      /* 光线全程不降速：按钮出现后也保持与启动阶段相同的释放速度 */
+      const boost = leaving ? 10.4 : 1.32;
       warpCtx.clearRect(0, 0, warpW, warpH);
       warpCtx.save();
       warpCtx.globalCompositeOperation = "lighter";
