@@ -161,6 +161,75 @@ button {
   pointer-events: none;
 }
 
+/* 星河：一条斜贯页面的星尘光带，纯背景层，位于正文与卡片下方 */
+.star-river {
+  --sr-haze-a: rgba(0, 168, 40, 0.1);
+  --sr-haze-b: rgba(0, 152, 184, 0.08);
+  --sr-core: rgba(0, 130, 90, 0.16);
+  --sr-dust-a: rgba(0, 108, 64, 0.55);
+  --sr-dust-b: rgba(0, 125, 150, 0.5);
+  --sr-dust-c: rgba(0, 168, 40, 0.55);
+  position: absolute;
+  inset: -28%;
+  transform: rotate(-24deg);
+  pointer-events: none;
+  opacity: 0.95;
+}
+[data-theme="dark"] .star-river {
+  --sr-haze-a: rgba(23, 247, 0, 0.16);
+  --sr-haze-b: rgba(0, 229, 255, 0.14);
+  --sr-core: rgba(205, 255, 228, 0.3);
+  --sr-dust-a: rgba(230, 255, 240, 0.9);
+  --sr-dust-b: rgba(0, 229, 255, 0.8);
+  --sr-dust-c: rgba(120, 255, 170, 0.8);
+}
+.river-band,
+.river-dust {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.river-band--a {
+  top: 39%;
+  height: 32%;
+  background:
+    radial-gradient(ellipse 48% 78% at 42% 52%, var(--sr-haze-a), transparent 72%),
+    radial-gradient(ellipse 44% 68% at 64% 46%, var(--sr-haze-b), transparent 74%),
+    radial-gradient(ellipse 30% 40% at 50% 52%, var(--sr-core), transparent 76%);
+}
+.river-band--b {
+  top: 45%;
+  height: 18%;
+  opacity: 0.7;
+  background: radial-gradient(ellipse 52% 55% at 50% 50%, var(--sr-core), transparent 72%);
+}
+.river-dust {
+  top: 36%;
+  height: 40%;
+  opacity: 0.82;
+  -webkit-mask-image: radial-gradient(ellipse 58% 78% at 50% 50%, #000 0%, rgba(0, 0, 0, 0.7) 48%, transparent 82%);
+  mask-image: radial-gradient(ellipse 58% 78% at 50% 50%, #000 0%, rgba(0, 0, 0, 0.7) 48%, transparent 82%);
+}
+.river-dust--a {
+  background-image:
+    radial-gradient(circle, var(--sr-dust-a) 0 1px, transparent 1.5px),
+    radial-gradient(circle, var(--sr-dust-b) 0 0.9px, transparent 1.4px),
+    radial-gradient(circle, var(--sr-dust-c) 0 1.1px, transparent 1.6px),
+    radial-gradient(circle, var(--sr-dust-a) 0 0.8px, transparent 1.3px);
+  background-size: 139px 97px, 211px 151px, 293px 197px, 397px 263px;
+  background-position: 13px 21px, 77px 39px, 153px 111px, 229px 73px;
+}
+.river-dust--b {
+  opacity: 0.72;
+  background-image:
+    radial-gradient(circle, var(--sr-dust-a) 0 1.5px, transparent 2.2px),
+    radial-gradient(circle, var(--sr-dust-b) 0 1.3px, transparent 2px),
+    radial-gradient(circle, var(--sr-dust-c) 0 1.2px, transparent 1.9px);
+  background-size: 331px 223px, 419px 277px, 521px 349px;
+  background-position: 67px 31px, 143px 173px, 283px 83px;
+}
+
 /* 顶部隐没的荧光网格 */
 .neon-grid {
   position: absolute;

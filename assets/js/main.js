@@ -79,6 +79,12 @@ function initBackdrop() {
   document.body.insertAdjacentHTML(
     "beforeend",
     `<div class="neon-scene" aria-hidden="true">
+      <div class="star-river">
+        <span class="river-band river-band--a"></span>
+        <span class="river-band river-band--b"></span>
+        <span class="river-dust river-dust--a"></span>
+        <span class="river-dust river-dust--b"></span>
+      </div>
       <canvas class="meteor-canvas"></canvas>
       <div class="neon-grid"></div>
       <div class="glow-orb o1"></div>
@@ -100,16 +106,16 @@ function initMeteorShower() {
   const TAU = Math.PI * 2;
   const PALETTES = {
     dark: {
-      stars: [[215, 255, 230], [23, 247, 0], [0, 229, 255], [255, 255, 255], [155, 255, 185]],
+      stars: [[215, 255, 230], [23, 247, 0], [0, 229, 255], [255, 255, 255], [155, 255, 185], [255, 244, 214]],
       meteors: [[23, 247, 0], [0, 229, 255], [205, 255, 225], [95, 255, 175]],
-      starAlpha: 0.95,
+      starAlpha: 1,
       meteorAlpha: 1,
       glow: true,
     },
     light: {
-      stars: [[0, 130, 65], [0, 148, 170], [25, 115, 80], [0, 168, 40]],
+      stars: [[0, 130, 65], [0, 148, 170], [25, 115, 80], [0, 168, 40], [0, 110, 130], [145, 105, 20]],
       meteors: [[0, 145, 70], [0, 140, 165], [0, 120, 105], [28, 160, 90]],
-      starAlpha: 0.72,
+      starAlpha: 0.85,
       meteorAlpha: 0.8,
       glow: false,
     },
@@ -170,25 +176,28 @@ function initMeteorShower() {
 
   function seedScene() {
     const area = width * height;
-    const starCount = Math.max(70, Math.min(240, Math.round(area / 7000)));
+    const starCount = Math.max(110, Math.min(340, Math.round(area / 4300)));
     const meteorCount = Math.max(24, Math.min(76, Math.round(area / 20000)));
-    stars = Array.from({ length: starCount }, () => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      r: rand(0.35, 1.45),
-      base: rand(0.14, 0.58),
-      phase: rand(0, TAU),
-      twinkle: rand(0.5, 2.3),
-      colorIndex: (Math.random() * 5) | 0,
-      big: Math.random() < 0.06,
-    }));
+    stars = Array.from({ length: starCount }, () => {
+      const sparkle = Math.random() < 0.16;
+      return {
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: sparkle ? rand(0.75, 1.7) : rand(0.32, 1.15),
+        base: sparkle ? rand(0.45, 0.85) : rand(0.14, 0.55),
+        phase: rand(0, TAU),
+        twinkle: sparkle ? rand(0.8, 2.2) : rand(0.45, 2.2),
+        colorIndex: (Math.random() * 6) | 0,
+        sparkle,
+      };
+    });
     meteors = Array.from({ length: meteorCount }, () => settleMeteor(makeMeteor(true)));
   }
 
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+    dpr = Math.min(window.devicePixelRatio || 1, width > 900 ? 1 : 1.5);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -214,21 +223,37 @@ function initMeteorShower() {
 
   function drawStars(now, palette) {
     for (const s of stars) {
-      const twinkle = 0.58 + 0.42 * Math.sin(now * 0.001 * s.twinkle + s.phase);
-      const alpha = s.base * palette.starAlpha * twinkle;
+      const wave = 0.5 + 0.5 * Math.sin(now * 0.001 * s.twinkle + s.phase);
+      const twinkle = s.sparkle ? 0.22 + 0.78 * Math.pow(wave, 5) : 0.5 + 0.5 * wave;
+      const alpha = Math.min(1, s.base * palette.starAlpha * twinkle);
       const color = palette.stars[s.colorIndex % palette.stars.length];
+      if (s.sparkle) {
+        ctx.fillStyle = rgba(color, alpha * 0.11);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * (4.6 + 3.2 * twinkle), 0, TAU);
+        ctx.fill();
+      }
       ctx.fillStyle = rgba(color, alpha);
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, TAU);
       ctx.fill();
-      if (s.big) {
-        ctx.strokeStyle = rgba(color, alpha * 0.62);
-        ctx.lineWidth = 0.65;
+      if (s.sparkle) {
+        const len = s.r * (5.2 + 3.8 * twinkle);
+        ctx.strokeStyle = rgba(color, Math.min(1, alpha * 1.05));
+        ctx.lineWidth = 0.7;
         ctx.beginPath();
-        ctx.moveTo(s.x - s.r * 3.6, s.y);
-        ctx.lineTo(s.x + s.r * 3.6, s.y);
-        ctx.moveTo(s.x, s.y - s.r * 3.6);
-        ctx.lineTo(s.x, s.y + s.r * 3.6);
+        ctx.moveTo(s.x - len, s.y);
+        ctx.lineTo(s.x + len, s.y);
+        ctx.moveTo(s.x, s.y - len);
+        ctx.lineTo(s.x, s.y + len);
+        ctx.stroke();
+        const diag = len * 0.42;
+        ctx.strokeStyle = rgba(color, alpha * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(s.x - diag, s.y - diag);
+        ctx.lineTo(s.x + diag, s.y + diag);
+        ctx.moveTo(s.x - diag, s.y + diag);
+        ctx.lineTo(s.x + diag, s.y - diag);
         ctx.stroke();
       }
     }
