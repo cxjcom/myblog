@@ -73,11 +73,12 @@
       "01010110",
       "0x2f",
     ];
-    const CODE_LIFE = 3;
+    const CODE_LIFE = 4.5;
     let codeStream = [];
     let codeCount = 0;
     let codeSlot = 0;
     let codeSpawnAcc = 0;
+    let codeAngles = [];
 
     const rand = (min, max) => min + Math.random() * (max - min);
     const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
@@ -122,8 +123,8 @@
 
     function makeCodeParticle(slot) {
       return {
-        /* 黄金角序列：新代码依次错开约 137.5°，长期看 360° 均匀铺开 */
-        baseAngle: (slot * 2.399963229728653) % TAU,
+        /* 每个方向固定一个角度槽：任意时刻四象限释放数量完全相等 */
+        baseAngle: codeAngles[slot % codeCount],
         age: 0,
         text: CODE_SNIPPETS[slot % CODE_SNIPPETS.length],
         color: slot % WARP_COLORS.length,
@@ -135,7 +136,11 @@
 
     /* 代码从第一帧就存在：按固定时距、固定数量释放，并均匀铺满 360° */
     function seedCodeStream() {
-      codeCount = Math.max(22, Math.min(42, Math.round(warpW / 36)));
+      codeCount = Math.max(24, Math.min(40, Math.max(1, Math.round(warpW / 144)) * 4));
+      codeAngles = Array.from(
+        { length: codeCount },
+        (_, i) => ((i * 17) % codeCount) * TAU / codeCount
+      );
       codeSlot = 0;
       codeSpawnAcc = (CODE_LIFE / codeCount) * 0.5;
       codeStream = [];

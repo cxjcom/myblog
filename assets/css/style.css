@@ -4553,14 +4553,30 @@ html.intro-open body { overflow: hidden; }
 .intro-content {
   position: relative;
   z-index: 2;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  width: min(900px, 100% - 32px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: auto;
+  padding: clamp(24px, 4vh, 48px) 16px;
+  text-align: center;
+  transform-origin: 50% 50%;
+}
+.intro-head {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(900px, 100% - 32px);
-  margin: auto;
-  padding: clamp(40px, 6vh, 64px) 16px clamp(18px, 3vh, 30px);
-  text-align: center;
-  transform-origin: 50% 42%;
+  align-self: end;
+  margin-bottom: clamp(5px, 1.3vh, 13px);
+}
+.intro-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: start;
 }
 
 .intro-orb {
@@ -4568,7 +4584,7 @@ html.intro-open body { overflow: hidden; }
   flex: none;
   width: clamp(160px, 25vh, 244px);
   aspect-ratio: 1;
-  margin-bottom: clamp(12px, 2.6vh, 26px);
+  margin: 0;
   isolation: isolate;
   animation: introOrbIn 1.15s cubic-bezier(0.16, 0.84, 0.3, 1.05) 0.1s both;
 }
@@ -4979,12 +4995,18 @@ html.intro-open body { overflow: hidden; }
   .intro-hint { letter-spacing: 0.12em; }
 }
 
+@media (max-height: 820px) and (min-height: 721px) {
+  .intro-content { padding-top: 22px; padding-bottom: 22px; }
+  .intro-terminal { margin-top: 12px; }
+  .intro-gate .intro-enter { margin-top: 14px; padding: 12px 28px; }
+}
+
 @media (max-height: 720px) {
   .intro-glyphs { display: none; }
   .intro-terminal { display: none; }
-  .intro-content { padding-top: 54px; }
-  .intro-orb { width: clamp(150px, 25vh, 200px); margin-bottom: 12px; }
-  .intro-enter { margin-top: 18px; padding: 12px 28px; }
+  .intro-content { padding-top: 18px; padding-bottom: 18px; }
+  .intro-orb { width: clamp(150px, 25vh, 200px); }
+  .intro-gate .intro-enter { margin-top: 18px; padding: 12px 28px; }
 }
 
 @media (max-height: 520px) {
@@ -4992,8 +5014,8 @@ html.intro-open body { overflow: hidden; }
   .intro-motto,
   .intro-status,
   .intro-hint { display: none; }
-  .intro-content { padding: 38px 12px 14px; }
-  .intro-orb { width: 120px; margin-bottom: 8px; }
+  .intro-content { padding: 14px 12px; }
+  .intro-orb { width: 120px; }
   .intro-title { font-size: 30px; }
   .intro-eyebrow { margin-bottom: 4px; }
   .intro-progress { margin-top: 10px; }
