@@ -53,6 +53,28 @@
     let warpStars = [];
     let warpRaf = 0;
     let warpLast = 0;
+    const CODE_SNIPPETS = [
+      "const day = write(code, life);",
+      "function dream() { return dream; }",
+      "while (alive) { keep_writing(); }",
+      "hello_world",
+      "git push origin main",
+      "<article>...</article>",
+      "if (idea) { write(); }",
+      "read(); think(); write();",
+      "const blog = new Garden();",
+      "await publish(idea);",
+      "import { curiosity } from './life';",
+      "console.log('hello, world');",
+      "try { again(); } catch (e) { learn(); }",
+      "npm run deploy",
+      "SELECT * FROM memories;",
+      "let light = gather();",
+      "01010110",
+      "0x2f",
+    ];
+    let codeBursts = [];
+    let codeTrickle = 0;
 
     const rand = (min, max) => min + Math.random() * (max - min);
     const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
@@ -92,6 +114,29 @@
       }
       warpRadius = Math.hypot(Math.max(warpCx, warpW - warpCx), Math.max(warpCy, warpH - warpCy)) * 1.08;
       if (!warpStars.length) seedWarp();
+    }
+
+    function releaseCodeBurst(count, power) {
+      if (!warpCtx) return;
+      const small = warpW < 700;
+      const total = Math.round(count * (small ? 0.58 : 1));
+      const scale = Math.max(0.72, Math.min(1.25, warpW / 1280));
+      for (let i = 0; i < total; i++) {
+        codeBursts.push({
+          text: CODE_SNIPPETS[(Math.random() * CODE_SNIPPETS.length) | 0],
+          angle: Math.random() * TAU,
+          radius: rand(34, small ? 72 : 116),
+          speed: rand(165, 520) * power * (small ? 0.82 : 1),
+          delay: Math.random() < 0.3 ? rand(0, 0.32) : 0,
+          age: 0,
+          life: rand(1.15, 2.05) * (power > 1 ? 0.92 : 1),
+          size: rand(9, 16.5) * scale * (Math.random() < 0.14 ? 1.35 : 1),
+          rotation: rand(-0.5, 0.5),
+          alpha: rand(0.52, 0.95) * (power > 1 ? 1 : 0.86),
+          color: (Math.random() * WARP_COLORS.length) | 0,
+          weight: Math.random() < 0.28 ? 800 : 600,
+        });
+      }
     }
 
     function drawWarp(dt) {
@@ -153,6 +198,49 @@
           warpCtx.fill();
         }
       }
+
+      if (dt > 0) {
+        for (const p of codeBursts) {
+          if (p.delay > 0) {
+            p.delay -= dt;
+            continue;
+          }
+          p.age += dt;
+          p.radius += (p.speed + p.age * 145) * dt;
+        }
+        codeBursts = codeBursts.filter((p) => p.delay > 0 || p.age < p.life);
+
+        if (ready && !leaving) {
+          codeTrickle -= dt;
+          if (codeTrickle <= 0) {
+            releaseCodeBurst(warpW < 700 ? 10 : 20, 0.68);
+            codeTrickle = rand(1.05, 1.7);
+          }
+        }
+      }
+
+      for (const p of codeBursts) {
+        if (p.delay > 0) continue;
+        const fade = Math.min(1, p.age / 0.12, (p.life - p.age) / 0.55);
+        if (fade <= 0) continue;
+        const x = warpCx + Math.cos(p.angle) * p.radius;
+        const y = warpCy + Math.sin(p.angle) * p.radius;
+        const color = WARP_COLORS[p.color % WARP_COLORS.length];
+        const alpha = Math.min(1, p.alpha * fade * (leaving ? 1.08 : 1));
+        warpCtx.save();
+        warpCtx.translate(x, y);
+        warpCtx.rotate(p.rotation);
+        warpCtx.font = p.weight + " " + p.size.toFixed(1) + "px ui-monospace, 'Cascadia Code', Consolas, monospace";
+        warpCtx.textAlign = "center";
+        warpCtx.textBaseline = "middle";
+        warpCtx.lineJoin = "round";
+        warpCtx.strokeStyle = rgba(color, alpha * 0.16);
+        warpCtx.lineWidth = Math.max(2, p.size * 0.22);
+        warpCtx.strokeText(p.text, 0, 0);
+        warpCtx.fillStyle = rgba(color, alpha);
+        warpCtx.fillText(p.text, 0, 0);
+        warpCtx.restore();
+      }
       warpCtx.restore();
     }
 
@@ -187,6 +275,8 @@
     function finishBoot() {
       if (ready || leaving) return;
       ready = true;
+      codeTrickle = 1.1;
+      if (!reduce && warpCtx) releaseCodeBurst(warpW < 700 ? 88 : 160, 1);
       setProgress(1);
       if (status) status.textContent = "欢迎回来 · 旅程即将开始";
       gate.classList.add("is-ready");
@@ -216,6 +306,7 @@
     function leave() {
       if (!ready || leaving) return;
       leaving = true;
+      if (!reduce && warpCtx) releaseCodeBurst(warpW < 700 ? 105 : 230, 1.55);
       cancelAnimationFrame(rafId);
       root.classList.remove("intro-open");
       gate.classList.add("is-leaving");
