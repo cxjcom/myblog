@@ -1,5 +1,6 @@
 /* ============================================================
    拾光小栈 · 首页进入动画「霓虹星门」
+   星轨环 + 星门溢光 + 超空间星流 Canvas + 终端启动日志。
    动画结束后显示「进入博客」，点击后以穿越星门效果进入首页。
    ============================================================ */
 "use strict";
@@ -17,6 +18,7 @@
     const progress = document.getElementById("introProgress");
     const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const BOOT_MS = 2600;
+    const TAU = Math.PI * 2;
 
     let ready = false;
     let leaving = false;
@@ -29,6 +31,150 @@
     siblings.forEach((el) => { el.inert = true; });
     root.classList.add("intro-open");
     gate.focus({ preventScroll: true });
+
+    /* ---------------- 超空间星流 Canvas ---------------- */
+    const warpCanvas = gate.querySelector(".intro-warp");
+    const orbEl = gate.querySelector(".intro-orb");
+    const warpCtx = warpCanvas && warpCanvas.getContext ? warpCanvas.getContext("2d") : null;
+    const WARP_COLORS = [
+      [236, 255, 242],
+      [23, 247, 0],
+      [0, 229, 255],
+      [165, 255, 195],
+      [255, 255, 255],
+      [23, 247, 0],
+    ];
+    let warpW = 0;
+    let warpH = 0;
+    let warpDpr = 1;
+    let warpCx = 0;
+    let warpCy = 0;
+    let warpRadius = 1;
+    let warpStars = [];
+    let warpRaf = 0;
+    let warpLast = 0;
+
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const rgba = (c, a) => "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+
+    function makeWarpStar(initial) {
+      return {
+        a: Math.random() * TAU,
+        r: initial ? rand(0.025, 1.06) : rand(0.012, 0.05),
+        speed: rand(0.55, 1.5),
+        size: rand(0.55, 2.25),
+        alpha: rand(0.24, 0.78),
+        color: (Math.random() * WARP_COLORS.length) | 0,
+        big: Math.random() < 0.09,
+      };
+    }
+
+    function seedWarp() {
+      const count = Math.max(90, Math.min(280, Math.round((warpW * warpH) / 5200)));
+      warpStars = Array.from({ length: count }, () => makeWarpStar(true));
+    }
+
+    function resizeWarp() {
+      if (!warpCtx) return;
+      warpW = window.innerWidth;
+      warpH = window.innerHeight;
+      warpDpr = Math.min(window.devicePixelRatio || 1, 1.6);
+      warpCanvas.width = Math.round(warpW * warpDpr);
+      warpCanvas.height = Math.round(warpH * warpDpr);
+      warpCtx.setTransform(warpDpr, 0, 0, warpDpr, 0, 0);
+      const rect = orbEl ? orbEl.getBoundingClientRect() : null;
+      if (rect && rect.width) {
+        warpCx = rect.left + rect.width / 2;
+        warpCy = rect.top + rect.height / 2;
+      } else {
+        warpCx = warpW / 2;
+        warpCy = warpH * 0.46;
+      }
+      warpRadius = Math.hypot(Math.max(warpCx, warpW - warpCx), Math.max(warpCy, warpH - warpCy)) * 1.08;
+      if (!warpStars.length) seedWarp();
+    }
+
+    function drawWarp(dt) {
+      if (!warpCtx) return;
+      const boost = leaving ? 9 : ready ? 0.55 : 1.15;
+      warpCtx.clearRect(0, 0, warpW, warpH);
+      warpCtx.save();
+      warpCtx.globalCompositeOperation = "lighter";
+      warpCtx.lineCap = "round";
+      for (const s of warpStars) {
+        if (dt > 0) {
+          s.r += (0.035 + s.r * 0.85) * s.speed * dt * boost;
+          if (s.r > 1.08) {
+            Object.assign(s, makeWarpStar(false));
+            continue;
+          }
+        }
+        const r = s.r;
+        const cos = Math.cos(s.a);
+        const sin = Math.sin(s.a);
+        const headX = warpCx + cos * r * warpRadius;
+        const headY = warpCy + sin * r * warpRadius;
+        const trail = (0.012 + r * 0.075) * (leaving ? 1.8 : 1);
+        const tailR = Math.max(0.01, r - trail);
+        const tailX = warpCx + cos * tailR * warpRadius;
+        const tailY = warpCy + sin * tailR * warpRadius;
+        if (
+          (headX < -90 && tailX < -90) ||
+          (headX > warpW + 90 && tailX > warpW + 90) ||
+          (headY < -90 && tailY < -90) ||
+          (headY > warpH + 90 && tailY > warpH + 90)
+        ) continue;
+
+        const color = WARP_COLORS[s.color % WARP_COLORS.length];
+        const alpha = Math.min(1, s.alpha * (0.18 + Math.min(1, r) * 0.82) * (leaving ? 1.45 : 1));
+        const width = s.size * (0.45 + r * 0.7);
+        if (r > 0.05) {
+          warpCtx.strokeStyle = rgba(color, alpha * 0.11);
+          warpCtx.lineWidth = width * 3.5;
+          warpCtx.beginPath();
+          warpCtx.moveTo(tailX, tailY);
+          warpCtx.lineTo(headX, headY);
+          warpCtx.stroke();
+        }
+        warpCtx.strokeStyle = rgba(color, alpha);
+        warpCtx.lineWidth = width;
+        warpCtx.beginPath();
+        warpCtx.moveTo(headX, headY);
+        warpCtx.lineTo(tailX, tailY);
+        warpCtx.stroke();
+        warpCtx.fillStyle = rgba(color, Math.min(1, alpha * 1.15));
+        warpCtx.beginPath();
+        warpCtx.arc(headX, headY, Math.max(0.55, s.size * 0.5), 0, TAU);
+        warpCtx.fill();
+        if (s.big) {
+          warpCtx.fillStyle = rgba(color, alpha * 0.15);
+          warpCtx.beginPath();
+          warpCtx.arc(headX, headY, s.size * 4.4, 0, TAU);
+          warpCtx.fill();
+        }
+      }
+      warpCtx.restore();
+    }
+
+    function warpFrame(now) {
+      if (!warpLast) warpLast = now;
+      const dt = Math.min(0.05, (now - warpLast) / 1000);
+      warpLast = now;
+      drawWarp(dt);
+      warpRaf = requestAnimationFrame(warpFrame);
+    }
+
+    function onWarpResize() {
+      resizeWarp();
+      if (reduce) drawWarp(0);
+    }
+
+    if (warpCtx) {
+      resizeWarp();
+      if (reduce) drawWarp(0);
+      else warpRaf = requestAnimationFrame(warpFrame);
+      window.addEventListener("resize", onWarpResize, { passive: true });
+    }
 
     function setProgress(value) {
       const v = Math.max(0, Math.min(1, value));
@@ -75,6 +221,8 @@
       gate.classList.add("is-leaving");
 
       const cleanup = () => {
+        cancelAnimationFrame(warpRaf);
+        window.removeEventListener("resize", onWarpResize);
         gate.remove();
         siblings.forEach((el) => { el.inert = false; });
         const main = document.getElementById("main");
