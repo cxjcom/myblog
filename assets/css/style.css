@@ -4397,6 +4397,8 @@ button.chip:hover {
    ============================================================ */
 html.intro-open,
 html.intro-open body { overflow: hidden; }
+/* 本会话已看过进入动画：直接隐藏星门，避免返回首页时闪现 */
+html.intro-skipped .intro-gate { display: none !important; }
 /* 进入动画播放期间不绘制、不运行动画首页，把性能全部留给进入动画 */
 html.intro-open body > :not(.intro-gate) { visibility: hidden; }
 html.intro-open body > :not(.intro-gate) * { animation-play-state: paused !important; }
