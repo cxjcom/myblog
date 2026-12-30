@@ -109,6 +109,7 @@ function customPostUrl(slug) {
    ============================================================ */
 window.VIEWS = {};
 const VIEWS_LOCAL_KEY = "blog.views.local.v1";
+const VIEWS_KNOWN_KEY = "blog.views.known.v1";
 const IS_LOCAL_HOST = ["127.0.0.1", "localhost"].includes(location.hostname);
 
 function readLocalViewExtras() {
@@ -120,6 +121,18 @@ function readLocalViewExtras() {
 
 function writeLocalViewExtras(v) {
   try { localStorage.setItem(VIEWS_LOCAL_KEY, JSON.stringify(v)); } catch (e) {}
+}
+
+/* 本机已知的最新服务端计数：KV 读取有最长约 60 秒延迟，展示时取 max 避免数字回退 */
+function readKnownViews() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEWS_KNOWN_KEY) || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch (e) { return {}; }
+}
+
+function writeKnownViews(v) {
+  try { localStorage.setItem(VIEWS_KNOWN_KEY, JSON.stringify(v)); } catch (e) {}
 }
 
 function normalizeViewCount(v) {
@@ -179,6 +192,11 @@ window.VIEWS_READY = (async () => {
     const n = normalizeViewCount(extras[k]);
     if (n) out[k] = (out[k] || 0) + n;
   });
+  const known = readKnownViews();
+  Object.keys(known).forEach((k) => {
+    const n = normalizeViewCount(known[k]);
+    if (n > (out[k] || 0)) out[k] = n;
+  });
   window.VIEWS = out;
   return out;
 })();
@@ -223,6 +241,9 @@ window.recordPostView = async function (slug) {
       delete extras[slug];
       writeLocalViewExtras(extras);
     }
+    const known = readKnownViews();
+    known[slug] = Math.max(normalizeViewCount(known[slug]), count);
+    writeKnownViews(known);
   }
   window.VIEWS[slug] = count;
   syncViewBadges(slug);
