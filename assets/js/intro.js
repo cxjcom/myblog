@@ -11,6 +11,7 @@
     if (!gate) return;
 
     const root = document.documentElement;
+    if (root.classList.contains("intro-skipped")) return;
     const btn = document.getElementById("introEnter");
     const fill = document.getElementById("introFill");
     const percent = document.getElementById("introPercent");

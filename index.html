@@ -15,7 +15,28 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/img/hero/galaxy-cutout.webp?v=1.7.3">
-  <link rel="stylesheet" href="assets/css/style.css?v=2.9.18">
+  <script>
+    /* 进入动画只在「刷新首页」或「从站外直接进入」时播放；
+       从站内其他页面点回首页、或浏览器前进/后退回来的，直接跳过，避免像自动刷新一样弹动画 */
+    (function () {
+      try {
+        var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+        var type = nav
+          ? nav.type
+          : (performance.navigation && performance.navigation.type === 1 ? "reload"
+            : performance.navigation && performance.navigation.type === 2 ? "back_forward" : "navigate");
+        var fromSite = false;
+        if (document.referrer) {
+          try { fromSite = new URL(document.referrer).origin === location.origin; } catch (e) {}
+        }
+        if (type !== "reload" && (fromSite || type === "back_forward")) {
+          document.documentElement.classList.remove("intro-open");
+          document.documentElement.classList.add("intro-skipped");
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/css/style.css?v=2.9.19">
   <noscript><style>html.intro-open{overflow:auto!important}html.intro-open body>:not(.intro-gate){visibility:visible!important}.intro-gate{display:none!important}html.intro-open body>:not(.intro-gate) *{animation-play-state:running!important}</style></noscript>
   <script>
     (function () {
@@ -434,11 +455,11 @@
     </div>
   </footer>
 
-  <script src="assets/js/posts.js?v=2.9.18"></script>
-<script src="assets/js/cloud-config.js?v=2.9.18"></script>
-    <script src="assets/js/profile.js?v=2.9.18"></script>
-  <script src="assets/js/main.js?v=2.9.18"></script>
-  <script src="assets/js/intro.js?v=2.9.18"></script>
+  <script src="assets/js/posts.js?v=2.9.19"></script>
+<script src="assets/js/cloud-config.js?v=2.9.19"></script>
+    <script src="assets/js/profile.js?v=2.9.19"></script>
+  <script src="assets/js/main.js?v=2.9.19"></script>
+  <script src="assets/js/intro.js?v=2.9.19"></script>
   <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js")})}</script>
 </body>
 </html>
