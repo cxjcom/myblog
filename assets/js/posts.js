@@ -186,14 +186,7 @@ window.VIEWS_READY = (async () => {
 window.recordPostView = async function (slug) {
   if (!slug) return 0;
   try { await window.VIEWS_READY; } catch (e) {}
-  /* v2：只有云端/本地服务器确认成功才标记 cloud；兜底计数标记 local，云端恢复后可补计 */
-  const key = "blog.viewed.v2." + slug;
-  let seen = "";
-  try { seen = sessionStorage.getItem(key) || ""; } catch (e) {}
-  if (seen === "cloud") {
-    syncViewBadges(slug);
-    return window.getPostViews(slug);
-  }
+  /* 每次进入文章页都计 1 次浏览（不做会话去重，刷新/重复点进也会 +1） */
   let count = null;
   if (IS_LOCAL_HOST) {
     try {
@@ -218,16 +211,11 @@ window.recordPostView = async function (slug) {
     } catch (e) {}
   }
   if (count === null) {
-    /* 没有云端/本地接口时，至少在本机浏览器里累计；同会话已兜底过则不重复加 */
-    if (seen === "local") {
-      syncViewBadges(slug);
-      return window.getPostViews(slug);
-    }
+    /* 没有云端/本地接口时，至少在本机浏览器里累计 */
     const extras = readLocalViewExtras();
     extras[slug] = normalizeViewCount(extras[slug]) + 1;
     writeLocalViewExtras(extras);
     count = window.getPostViews(slug) + 1;
-    try { sessionStorage.setItem(key, "local"); } catch (e) {}
   } else {
     /* 服务器已记录：清掉该文章的本机兜底增量，避免之后重复叠加 */
     const extras = readLocalViewExtras();
@@ -235,7 +223,6 @@ window.recordPostView = async function (slug) {
       delete extras[slug];
       writeLocalViewExtras(extras);
     }
-    try { sessionStorage.setItem(key, "cloud"); } catch (e) {}
   }
   window.VIEWS[slug] = count;
   syncViewBadges(slug);
