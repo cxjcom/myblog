@@ -8,7 +8,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0f0e">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/style.css?v=2.9.25">
+  <link rel="stylesheet" href="assets/css/style.css?v=2.9.26">
   <script>
     (function () {
       try {
@@ -60,13 +60,19 @@
     <div class="page-head">
       <span class="kicker">Blog</span>
       <h1>博客 <span class="gradient-text">文章</span></h1>
-      <p>这里收录了我写过的所有文章。可以用右上角的搜索框（或按 <span class="kbd">Ctrl</span> + <span class="kbd">K</span>）搜索标题、摘要、标签和正文，也可以按标签浏览、按浏览量排序。</p>
+      <p>这里收录了我写过的所有文章。可以用右上角的搜索框（或按 <span class="kbd">Ctrl</span> + <span class="kbd">K</span>）搜索标题、摘要、标签和正文，也可以按标签浏览、按浏览量区间筛选和排序。</p>
     </div>
 
     <div class="toolbar">
       <label class="search-box">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <input id="blogSearch" type="text" placeholder="搜索标题 / 摘要 / 标签 / 正文…" aria-label="搜索文章">
+      </label>
+      <label class="search-box views-box" title="按浏览量范围筛选（留空表示不限）">
+        <span class="views-label">浏览量</span>
+        <input id="blogMinViews" type="number" min="0" step="1" inputmode="numeric" placeholder="最低" aria-label="最低浏览量">
+        <span class="views-sep">–</span>
+        <input id="blogMaxViews" type="number" min="0" step="1" inputmode="numeric" placeholder="最高" aria-label="最高浏览量">
       </label>
       <div class="tag-chips" id="tagChips"></div>
       <select id="blogSort" class="sort-select" aria-label="文章排序">
@@ -103,11 +109,11 @@
     </div>
   </footer>
 
-  <script src="assets/js/cloud-config.js?v=2.9.25"></script>
-  <script src="assets/js/posts.js?v=2.9.25"></script>
+  <script src="assets/js/cloud-config.js?v=2.9.26"></script>
+  <script src="assets/js/posts.js?v=2.9.26"></script>
 
-    <script src="assets/js/profile.js?v=2.9.25"></script>
-  <script src="assets/js/main.js?v=2.9.25"></script>
+    <script src="assets/js/profile.js?v=2.9.26"></script>
+  <script src="assets/js/main.js?v=2.9.26"></script>
   <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js")})}</script>
 </body>
 </html>

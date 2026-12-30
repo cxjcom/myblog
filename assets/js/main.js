@@ -830,6 +830,8 @@ function initBlog() {
   const countEl = $("#postCount");
   const emptyEl = $("#emptyState");
   const sortEl = $("#blogSort");
+  const minViewsEl = $("#blogMinViews");
+  const maxViewsEl = $("#blogMaxViews");
   let activeTag = "全部";
   let activeSort = sortEl ? sortEl.value : "date";
   let renderSeq = 0;
@@ -851,9 +853,20 @@ function initBlog() {
   });
   if (searchInput) searchInput.addEventListener("input", render);
   if (sortEl) sortEl.addEventListener("change", () => { activeSort = sortEl.value; render(); });
+  const viewBound = (el) => {
+    if (!el) return null;
+    const raw = String(el.value || "").trim();
+    if (raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  };
+  if (minViewsEl) minViewsEl.addEventListener("input", render);
+  if (maxViewsEl) maxViewsEl.addEventListener("input", render);
 
   async function render() {
     const q = (searchInput ? searchInput.value.trim() : "");
+    const minViews = viewBound(minViewsEl);
+    const maxViews = viewBound(maxViewsEl);
     const seq = ++renderSeq;
     let results;
     if (q) {
@@ -864,7 +877,13 @@ function initBlog() {
       results = window.POSTS.map((p) => ({ post: p, snippet: "" }));
     }
     const list = results
-      .filter(({ post }) => activeTag === "全部" || (post.tags || []).includes(activeTag))
+      .filter(({ post }) => {
+        if (activeTag !== "全部" && !(post.tags || []).includes(activeTag)) return false;
+        const v = typeof window.getPostViews === "function" ? window.getPostViews(post.slug) : 0;
+        if (minViews !== null && v < minViews) return false;
+        if (maxViews !== null && v > maxViews) return false;
+        return true;
+      })
       .sort((a, b) => {
         if (activeSort === "views") {
           const va = typeof window.getPostViews === "function" ? window.getPostViews(a.post.slug) : 0;

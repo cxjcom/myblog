@@ -1006,6 +1006,34 @@ button.chip:hover {
 .search-box input::placeholder {
   color: var(--text-faint);
 }
+.views-box {
+  flex: 0 1 230px;
+  min-width: 190px;
+  max-width: 240px;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.views-box .views-label,
+.views-box .views-sep {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.views-box input {
+  min-width: 0;
+  text-align: center;
+  font-size: 13.5px;
+}
+.views-box input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.views-box input[type="number"]::-webkit-outer-spin-button,
+.views-box input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 .sort-select {
   padding: 10px 14px;
   border-radius: 12px;
