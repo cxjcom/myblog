@@ -110,8 +110,6 @@ function customPostUrl(slug) {
 window.VIEWS = {};
 const VIEWS_LOCAL_KEY = "blog.views.local.v1";
 const VIEWS_KNOWN_KEY = "blog.views.known.v1";
-const VIEWS_DEDUPE_KEY = "blog.views.dedupe.v1";
-const VIEWS_DEDUPE_MS = 24 * 60 * 60 * 1000; /* 同一浏览器同一篇文章每天只计一次 */
 const IS_LOCAL_HOST = ["127.0.0.1", "localhost"].includes(location.hostname);
 
 function readLocalViewExtras() {
@@ -135,17 +133,6 @@ function readKnownViews() {
 
 function writeKnownViews(v) {
   try { localStorage.setItem(VIEWS_KNOWN_KEY, JSON.stringify(v)); } catch (e) {}
-}
-
-function readViewDedupe() {
-  try {
-    const v = JSON.parse(localStorage.getItem(VIEWS_DEDUPE_KEY) || "{}");
-    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
-  } catch (e) { return {}; }
-}
-
-function writeViewDedupe(v) {
-  try { localStorage.setItem(VIEWS_DEDUPE_KEY, JSON.stringify(v)); } catch (e) {}
 }
 
 function normalizeViewCount(v) {
@@ -217,14 +204,7 @@ window.VIEWS_READY = (async () => {
 window.recordPostView = async function (slug) {
   if (!slug) return 0;
   try { await window.VIEWS_READY; } catch (e) {}
-  /* 去重：同一浏览器同一篇文章 24 小时内只计一次（刷新/重复点进不增加） */
-  const now = Date.now();
-  const dedupe = readViewDedupe();
-  const last = Number(dedupe[slug]) || 0;
-  if (last > 0 && now >= last && now - last < VIEWS_DEDUPE_MS) {
-    syncViewBadges(slug);
-    return window.getPostViews(slug);
-  }
+  /* 每次进入文章页都计 1 次浏览（不做会话去重，刷新/重复点进也会 +1） */
   let count = null;
   if (IS_LOCAL_HOST) {
     try {
@@ -264,8 +244,6 @@ window.recordPostView = async function (slug) {
     const known = readKnownViews();
     known[slug] = Math.max(normalizeViewCount(known[slug]), count);
     writeKnownViews(known);
-    dedupe[slug] = Date.now();
-    writeViewDedupe(dedupe);
   }
   window.VIEWS[slug] = count;
   syncViewBadges(slug);

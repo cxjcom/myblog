@@ -125,7 +125,7 @@ async function serveMedia(pathname, env) {
   });
 }
 
-/* 文章浏览量：GET 公开读取全部计数；POST {slug} 公开 +1（前端按浏览器 24 小时去重） */
+/* 文章浏览量：GET 公开读取全部计数；POST {slug} 公开 +1（每次进入文章页计一次） */
 async function handleViews(request, env) {
   if (request.method === "GET") {
     try {
