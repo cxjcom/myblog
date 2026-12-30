@@ -944,7 +944,16 @@ function initArchive() {
 function initPostPage() {
   const body = $(".post-body");
   if (!body || !window.POSTS) return;
-  const meta = window.POSTS.find((p) => p.slug === document.body.dataset.slug);
+  /* 优先用页面声明的 slug；若标记缺失/仍是模板占位符，则从 /posts/<slug>.html 推断 */
+  let pageSlug = document.body.dataset.slug || "";
+  if (!window.POSTS.some((p) => p.slug === pageSlug)) {
+    const m = location.pathname.match(/\/posts\/([^/]+)\.html$/);
+    if (m) {
+      const fromUrl = decodeURIComponent(m[1]);
+      if (window.POSTS.some((p) => p.slug === fromUrl)) pageSlug = fromUrl;
+    }
+  }
+  const meta = window.POSTS.find((p) => p.slug === pageSlug);
   const sorted = [...window.POSTS].sort(byDateDesc);
   const idx = sorted.findIndex((p) => p.slug === (meta && meta.slug));
 
