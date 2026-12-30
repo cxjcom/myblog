@@ -66,7 +66,7 @@ python scripts/dev_server.py 8787
 1. 打开「博客」页，点右上角 **✍️ 写文章**；
 2. 填标题、标签、日期，正文支持标题/粗体/斜体/引用/代码块，可上传配图（自动压缩），粘贴 B站/YouTube/mp4 链接插入视频；
 3. 草稿自动保存在本机浏览器；点 **发布文章** 会写入 `data/posts.json` 并提交推送到 GitHub，线上所有访客即可阅读（需本地 `dev_server.py` 运行中）；
-4. 博客列表里自己的文章卡片带 **编辑 / 删除** 按钮；内置的 7 篇示例文章仍在仓库 `posts/` 目录中维护。
+4. 打开后台「文章」页可管理全部文章：内置文章（`posts/` 目录）支持**删除 / 恢复显示**（删除记录在 `data/deleted-posts.json`，前台立即隐藏，页面文件保留）；自定义文章支持新建、编辑、删除。
 
 > 没有运行本地服务器时也能写作，内容只保存在本机浏览器，之后发布需回到本地站点。
 
@@ -74,7 +74,7 @@ python scripts/dev_server.py 8787
 
 1. 复制 `posts/_template.html`，重命名为 `my-first-post.html`（用英文 slug 作文件名）；
 2. 替换文件里所有 `【】` 占位内容，正文写在 `<div class="post-body">` 里（就是普通 HTML：`<h2>` 小节、`<p>` 段落、`<pre><code class="language-js">` 代码块、`<blockquote>` 引用）；
-3. 在 `assets/js/posts.js` 的 `POSTS` 数组**最前面**加一条元数据（slug 要和文件名一致）；
+3. 在 `assets/js/posts.js` 的 `BUILTIN_POSTS` 数组**最前面**加一条元数据（slug 要和文件名一致）；
 4. （可选）在 `feed.xml` 和 `sitemap.xml` 补一条记录；
 5. 提交并推送，GitHub Actions 会自动部署上线。
 

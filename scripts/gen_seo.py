@@ -18,17 +18,28 @@ PAGES = [
     ("album.html", 0.6, "2026-10-26"),
     ("music.html", 0.6, "2026-10-26"),
     ("profile.html", 0.4, "2026-10-26"),
-    ("themes.html", 0.4, "2026-10-26"),
 ]
 
 
 def load_posts():
     src = (ROOT / "assets/js/posts.js").read_text(encoding="utf-8")
-    body = src[src.index("["): src.rindex("]") + 1]
+    # 只取内置文章数组 window.BUILTIN_POSTS = [ ... ];
+    start = src.index("window.BUILTIN_POSTS")
+    start = src.index("[", start)
+    end = src.index("];", start) + 1
+    body = src[start:end]
     # JS 对象字面量 → JSON：键名加引号，去掉尾逗号
     body = re.sub(r"([{,]\s*)([A-Za-z_]\w*)\s*:", r'\1"\2":', body)
     body = re.sub(r",\s*([}\]])", r"\1", body)
     posts = json.loads(body)
+    # 后台删除的内置文章不再进入 feed / sitemap
+    deleted_file = ROOT / "data/deleted-posts.json"
+    if deleted_file.exists():
+        try:
+            deleted = set(json.loads(deleted_file.read_text(encoding="utf-8")))
+            posts = [p for p in posts if p["slug"] not in deleted]
+        except (ValueError, TypeError):
+            pass
     return sorted(posts, key=lambda p: p["date"], reverse=True)
 
 

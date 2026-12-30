@@ -6,6 +6,7 @@ on:
     paths:
       - "assets/js/posts.js"
       - "posts/**"
+      - "data/deleted-posts.json"
       - "scripts/gen_seo.py"
 
 permissions:

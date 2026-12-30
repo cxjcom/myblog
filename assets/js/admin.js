@@ -26,6 +26,7 @@ let PROFILE = {};
 let POSTS = [];
 let ALBUM = [];
 let MUSIC = [];
+let DELETED_BUILTIN = [];
 let editingPostIdx = -1;
 
 const isLocal = () => ["127.0.0.1", "localhost"].includes(location.hostname);
@@ -140,11 +141,13 @@ function enterConsole() {
 }
 
 function renderOverview() {
-  $("#ovPosts").textContent = POSTS.length;
+  const visibleBuiltin = (window.BUILTIN_POSTS || []).filter((p) => p && !DELETED_BUILTIN.includes(p.slug));
+  $("#ovPosts").textContent = POSTS.length + visibleBuiltin.length;
   $("#ovPhotos").textContent = ALBUM.length;
   $("#ovMusic").textContent = MUSIC.length;
   $("#ovMood").textContent = Object.keys(MOOD).length;
-  const recent = [...POSTS].sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 5);
+  const recent = [...POSTS, ...visibleBuiltin]
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 5);
   $("#ovRecent").innerHTML = recent.length
     ? recent.map((p) => `<li><span>${esc(p.title || "未命名")}</span><time class="admin-file">${esc(p.date || "")}</time></li>`).join("")
     : '<li class="admin-hint">还没有文章，去「文章」页发布第一篇。</li>';
@@ -154,22 +157,25 @@ function renderOverview() {
 async function loadAll() {
   setStatus("加载中…");
   const bust = "?v=" + Date.now();
-  const [pf, po, al, mu, mo] = await Promise.all([
+  const [pf, po, al, mu, mo, dp] = await Promise.all([
     cfGet("profile").then((v) => v || fetch("data/profile.json" + bust).then((r) => r.json()).catch(() => ({}))),
     cfGet("posts").then((v) => v || fetch("data/posts.json" + bust).then((r) => r.json()).catch(() => [])),
     cfGet("album").then((v) => v || fetch("data/album.json" + bust).then((r) => r.json()).catch(() => [])),
     cfGet("music").then((v) => v || fetch("data/music.json" + bust).then((r) => r.json()).catch(() => [])),
     cfGet("mood").then((v) => v || fetch("data/mood.json" + bust).then((r) => r.json()).catch(() => ({}))),
+    cfGet("deleted-posts").then((v) => v || fetch("data/deleted-posts.json" + bust).then((r) => r.json()).catch(() => [])),
   ]);
   PROFILE = pf && typeof pf === "object" ? pf : {};
   POSTS = Array.isArray(po) ? po : [];
   ALBUM = Array.isArray(al) ? al : [];
   MUSIC = Array.isArray(mu) ? mu : [];
   MOOD = mo && typeof mo === "object" ? mo : {};
+  DELETED_BUILTIN = Array.isArray(dp) ? dp.map(String) : [];
   renderMood();
   renderProfile();
   renderOverview();
   renderPosts();
+  renderBuiltinPosts();
   renderAlbum();
   renderMusic();
   setStatus(isLocal() ? "本地模式：保存即写入仓库并推送" : "线上模式：保存通过 GitHub Token 提交");
@@ -233,6 +239,31 @@ function renderPosts() {
         <button class="btn admin-danger pe-del" data-i="${i}">删除</button>
       </div>`).join("")
     : '<p class="admin-hint">还没有自定义文章，点「＋ 新建文章」发布第一篇。</p>';
+}
+
+/* 内置文章（posts/*.html）：只支持删除（隐藏）/恢复，不支持在线改正文 */
+function renderBuiltinPosts() {
+  const box = $("#builtinPostList");
+  if (!box) return;
+  const all = Array.isArray(window.BUILTIN_POSTS) ? window.BUILTIN_POSTS : [];
+  if (!all.length) {
+    box.innerHTML = '<p class="admin-hint">没有读取到内置文章列表。</p>';
+    return;
+  }
+  const hidden = new Set(DELETED_BUILTIN);
+  box.innerHTML = all.map((p) => {
+    const isHidden = hidden.has(String(p.slug));
+    return `
+      <div class="admin-row" data-slug="${esc(p.slug)}"${isHidden ? ' style="opacity:.6"' : ""}>
+        <b style="flex:1;min-width:160px">${esc(p.title || "未命名")}</b>
+        <span class="admin-file">${esc(p.date || "")}</span>
+        ${p.featured ? '<span class="chip">精选</span>' : ""}
+        ${isHidden ? '<span class="chip">已删除</span>' : '<span class="chip">内置</span>'}
+        ${isHidden
+          ? `<button class="btn pe-hide" data-slug="${esc(p.slug)}" data-restore="1">恢复显示</button>`
+          : `<button class="btn admin-danger pe-hide" data-slug="${esc(p.slug)}">删除</button>`}
+      </div>`;
+  }).join("");
 }
 
 function fillPostEditor(p, idx) {
@@ -427,6 +458,40 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#savePosts").addEventListener("click", async () => {
     try { await saveData("posts.json", POSTS, "chore: 更新文章（后台）"); }
     catch (e) { setStatus("✕ " + e.message, true); }
+  });
+
+  /* 内置文章：删除 = 记入 data/deleted-posts.json，前台统一隐藏；可恢复 */
+  $("#builtinPostList").addEventListener("click", async (e) => {
+    const btn = e.target.closest(".pe-hide");
+    if (!btn) return;
+    const slug = btn.dataset.slug;
+    const restore = btn.dataset.restore === "1";
+    const all = Array.isArray(window.BUILTIN_POSTS) ? window.BUILTIN_POSTS : [];
+    const post = all.find((p) => String(p.slug) === String(slug));
+    if (!post) return;
+    if (!restore && !confirm(
+      `删除《${post.title}》？\n\n` +
+      "它会从首页、博客列表、归档、搜索等前台入口隐藏，原始 posts/ 页面文件仍保留在仓库，可随时在本列表恢复显示。"
+    )) return;
+    const prev = DELETED_BUILTIN.slice();
+    if (restore) DELETED_BUILTIN = DELETED_BUILTIN.filter((s) => s !== slug);
+    else if (!DELETED_BUILTIN.includes(slug)) DELETED_BUILTIN.push(slug);
+    try {
+      await saveData(
+        "deleted-posts.json",
+        DELETED_BUILTIN,
+        restore ? "chore: 恢复内置文章（后台）" : "chore: 删除内置文章（后台）"
+      );
+      renderBuiltinPosts();
+      renderPosts();
+      renderOverview();
+      setStatus(restore ? `✓《${post.title}》已恢复显示` : `✓《${post.title}》已删除，前台不再展示`);
+    } catch (err) {
+      DELETED_BUILTIN = prev;
+      renderBuiltinPosts();
+      renderOverview();
+      setStatus("✕ " + err.message, true);
+    }
   });
 
   /* 相册 */

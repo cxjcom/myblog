@@ -12,7 +12,7 @@
  *   变量：ADMIN_EMAILS（允许接收验证码的邮箱，逗号分隔）
  */
 
-const NAMES = ["profile", "posts", "album", "music", "mood"];
+const NAMES = ["profile", "posts", "deleted-posts", "album", "music", "mood"];
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"]);
 const IMAGE_TYPES = {

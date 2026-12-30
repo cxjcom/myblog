@@ -49,6 +49,8 @@ class BlogHandler(SimpleHTTPRequestHandler):
             self._save_profile()
         elif path == "/api/posts":
             self._save_posts()
+        elif path == "/api/deleted-posts":
+            self._save_list("deleted-posts.json", "已删除文章")
         elif path == "/api/album":
             self._save_list("album.json", "相册")
         elif path == "/api/music":
@@ -61,7 +63,7 @@ class BlogHandler(SimpleHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
             if length:
                 self.rfile.read(length)  # 先排空请求体，避免连接异常中断
-            self.send_error(404, "Unsupported POST endpoint. Use /api/profile, /api/posts, /api/album, /api/music, /api/upload or /api/mood")
+            self.send_error(404, "Unsupported POST endpoint. Use /api/profile, /api/posts, /api/deleted-posts, /api/album, /api/music, /api/upload or /api/mood")
             return
 
     def _csrf_guard(self):

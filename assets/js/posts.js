@@ -2,10 +2,10 @@
    文章数据 —— 唯一数据源
    新增文章步骤：
    1. 在 posts/ 目录新建 <slug>.html（可复制 posts/_template.html）
-   2. 在下方 POSTS 数组最前面加一条元数据
+   2. 在下方 BUILTIN_POSTS 数组最前面加一条元数据
    列表、搜索、归档、RSS 都会自动更新（RSS 需手动同步 feed.xml）。
    ============================================================ */
-window.POSTS = [
+window.BUILTIN_POSTS = [
   {
     slug: "build-log-2026",
     title: "建站日志：这个博客是怎么长出来的",
@@ -91,9 +91,12 @@ window.POSTS = [
     keywords: "目标 计划 年度 慢递 信",
   },
 ];
+/* 内置文章（posts/*.html）的元数据快照；window.POSTS 会在下方合并自定义文章后重写 */
+window.POSTS = [...window.BUILTIN_POSTS];
 
 /* ============================================================
-   自定义文章：仓库 data/posts.json（所有人可见）+ 本机草稿覆盖
+   自定义文章：仓库 data/posts.json（所有人可见）
+   已删除的内置文章：data/deleted-posts.json / 云端 data:deleted-posts（slug 列表）
    ============================================================ */
 const POSTS_ROOT = /\/posts\//.test(location.pathname) ? "../" : "./";
 function customPostUrl(slug) {
@@ -102,6 +105,24 @@ function customPostUrl(slug) {
 
 /* 把仓库文章与本机覆盖合并进 window.POSTS；列表页等待 POSTS_READY 后再渲染 */
 window.POSTS_READY = (async () => {
+  /* 已删除的内置文章：云端 KV 优先，回退 data/deleted-posts.json */
+  let deleted = null;
+  try {
+    const cloudDeleted = await cfGet("deleted-posts");
+    if (Array.isArray(cloudDeleted)) deleted = cloudDeleted;
+  } catch (e) {}
+  if (!deleted) {
+    try {
+      const r = await fetch(POSTS_ROOT + "data/deleted-posts.json?v=" + Date.now(), { cache: "no-store" });
+      if (r.ok) {
+        const list = await r.json();
+        if (Array.isArray(list)) deleted = list;
+      }
+    } catch (e) {}
+  }
+  const hidden = new Set((deleted || []).map(String));
+  window.HIDDEN_BUILTIN_POSTS = [...hidden];
+
   let repoPosts = [];
   try { repoPosts = (await cfGet("posts")) || []; } catch (e) {}
   if (!repoPosts.length) {
@@ -115,8 +136,9 @@ window.POSTS_READY = (async () => {
     (p) => p && p.slug && p.title && p.date
   );
   const customs = window.REPO_POSTS.map((p) => ({ ...p, custom: true, url: customPostUrl(p.slug) }));
+  const builtins = window.BUILTIN_POSTS.filter((p) => p && !hidden.has(String(p.slug)));
   const byDate = (a, b) => String(b.date || "").localeCompare(String(a.date || ""));
-  window.POSTS = [...customs, ...window.POSTS].sort(byDate);
+  window.POSTS = [...customs, ...builtins].sort(byDate);
   document.dispatchEvent(new CustomEvent("postsready"));
   return window.POSTS;
 })();

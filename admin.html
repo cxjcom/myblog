@@ -8,7 +8,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0f0e">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/style.css?v=2.9.16">
+  <link rel="stylesheet" href="assets/css/style.css?v=2.9.17">
   <script>
     (function () {
       try {
@@ -104,7 +104,13 @@
           <div class="admin-pane" id="pane-posts" hidden>
             <div class="glass-card admin-card">
               <h2>文章管理 <span class="admin-file">data/posts.json</span></h2>
-              <p class="admin-hint">这里管理「自定义文章」（与 posts/ 目录的内置示例文章合并展示）。点「🚀 发布文章」会立即保存并推送，前台 1-2 分钟内生效。</p>
+              <p class="admin-hint">这里管理全部文章：内置文章（posts/ 目录）可删除或恢复显示；自定义文章（data/posts.json）可新建、编辑、删除。云端模式立即生效，本地模式保存后自动推送。</p>
+
+              <h3 class="admin-subtitle">内置文章 <span class="admin-file">posts/*.html</span></h3>
+              <div class="admin-list" id="builtinPostList"></div>
+              <p class="admin-hint" style="margin:-6px 0 16px">删除内置文章会记录到 data/deleted-posts.json，前台首页、博客列表、归档、搜索即不再展示；原始页面文件仍保留在仓库，可在上方点「恢复显示」。正文修改请直接编辑 posts/ 目录。</p>
+
+              <h3 class="admin-subtitle">自定义文章 <span class="admin-file">data/posts.json</span></h3>
               <div class="admin-list" id="postList"></div>
               <div class="admin-row">
                 <button class="btn" id="postNew">＋ 新建文章</button>
@@ -189,8 +195,9 @@
     </section>
   </main>
 
-  <script src="assets/js/cloud-config.js?v=2.9.16"></script>
-  <script src="assets/js/music.js?v=2.9.16"></script>
-  <script src="assets/js/admin.js?v=2.9.16"></script>
+  <script src="assets/js/cloud-config.js?v=2.9.17"></script>
+  <script src="assets/js/posts.js?v=2.9.17"></script>
+  <script src="assets/js/music.js?v=2.9.17"></script>
+  <script src="assets/js/admin.js?v=2.9.17"></script>
 </body>
 </html>
