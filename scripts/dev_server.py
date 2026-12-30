@@ -49,6 +49,8 @@ class BlogHandler(SimpleHTTPRequestHandler):
             self._save_profile()
         elif path == "/api/posts":
             self._save_posts()
+        elif path == "/api/views":
+            self._save_view()
         elif path == "/api/deleted-posts":
             self._save_list("deleted-posts.json", "已删除文章")
         elif path == "/api/album":
@@ -63,7 +65,7 @@ class BlogHandler(SimpleHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
             if length:
                 self.rfile.read(length)  # 先排空请求体，避免连接异常中断
-            self.send_error(404, "Unsupported POST endpoint. Use /api/profile, /api/posts, /api/deleted-posts, /api/album, /api/music, /api/upload or /api/mood")
+            self.send_error(404, "Unsupported POST endpoint. Use /api/profile, /api/posts, /api/views, /api/deleted-posts, /api/album, /api/music, /api/upload or /api/mood")
             return
 
     def _csrf_guard(self):
@@ -248,6 +250,39 @@ class BlogHandler(SimpleHTTPRequestHandler):
 
         pushed, message = self._git_sync("data/mood.json", "chore: 更新心情签到（data/mood.json）")
         self._reply(200, {"ok": True, "pushed": pushed, "message": message})
+
+    def _save_view(self):
+        """文章浏览量：{slug} → data/views.json 对应计数 +1（不自动提交，避免刷爆提交历史）。"""
+        body = self._read_json_body("浏览量")
+        if body is None:
+            return
+        if not isinstance(body, dict):
+            self._reply(400, {"ok": False, "message": "浏览量请求必须是 JSON 对象"})
+            return
+        slug = str(body.get("slug") or "")
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$", slug):
+            self._reply(400, {"ok": False, "message": "文章标识不合法"})
+            return
+        target = ROOT / "data" / "views.json"
+        try:
+            counts = json.loads(target.read_text(encoding="utf-8")) if target.exists() else {}
+        except (OSError, ValueError):
+            counts = {}
+        if not isinstance(counts, dict):
+            counts = {}
+        try:
+            n = max(0, int(counts.get(slug, 0))) + 1
+        except (TypeError, ValueError):
+            n = 1
+        counts[slug] = n
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with open(target, "w", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps(counts, ensure_ascii=False, indent=2) + "\n")
+        except OSError as e:
+            self._reply(500, {"ok": False, "message": "写入 data/views.json 失败：%s" % e})
+            return
+        self._reply(200, {"ok": True, "slug": slug, "views": n})
 
     def _git_sync(self, rel_path, message):
         def run(*args):

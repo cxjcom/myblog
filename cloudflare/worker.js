@@ -13,6 +13,8 @@
  */
 
 const NAMES = ["profile", "posts", "deleted-posts", "album", "music", "mood"];
+const VIEWS_KEY = "views";
+const VIEW_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"]);
 const IMAGE_TYPES = {
@@ -123,6 +125,47 @@ async function serveMedia(pathname, env) {
   });
 }
 
+/* 文章浏览量：GET 公开读取全部计数；POST {slug} 公开 +1（每人每会话前端已去重） */
+async function handleViews(request, env) {
+  if (request.method === "GET") {
+    try {
+      const raw = await env.BLOG_DATA.get(VIEWS_KEY);
+      let views = {};
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) views = parsed;
+      }
+      return json({ ok: true, data: views });
+    } catch (e) {
+      return json({ ok: true, data: {} });
+    }
+  }
+  if (request.method !== "POST") return json({ ok: false, message: "不支持的请求方法" }, 405);
+
+  let body;
+  try { body = await request.json(); }
+  catch (e) { return json({ ok: false, message: "请求格式错误" }, 400); }
+  const slug = String((body && body.slug) || "");
+  if (!VIEW_SLUG_RE.test(slug)) return json({ ok: false, message: "文章标识不合法" }, 400);
+
+  let views = {};
+  try {
+    const raw = await env.BLOG_DATA.get(VIEWS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) views = parsed;
+    }
+  } catch (e) {}
+  const n = Math.max(0, parseInt(views[slug], 10) || 0) + 1;
+  views[slug] = n;
+  try {
+    await env.BLOG_DATA.put(VIEWS_KEY, JSON.stringify(views));
+  } catch (e) {
+    return json({ ok: false, message: "浏览量保存失败" }, 500);
+  }
+  return json({ ok: true, slug, views: n });
+}
+
 function b64url(bytes) {
   let s = "";
   bytes.forEach((b) => (s += String.fromCharCode(b)));
@@ -202,6 +245,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: JSON_HEADERS });
 
     const url = new URL(request.url);
+    if (url.pathname === "/api/views") return await handleViews(request, env);
     const name = url.pathname.replace(/^\/api\//, "").replace(/\.json$/, "").replace(/^\//, "");
 
     if (url.pathname === "/api/upload") {

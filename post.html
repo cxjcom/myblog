@@ -7,7 +7,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0f0e">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/style.css?v=2.9.19">
+  <link rel="stylesheet" href="assets/css/style.css?v=2.9.20">
   <script>
     (function () {
       try {
@@ -69,10 +69,11 @@
     </div>
   </footer>
 
-  <script src="assets/js/posts.js?v=2.9.19"></script>
-<script src="assets/js/cloud-config.js?v=2.9.19"></script>
-    <script src="assets/js/profile.js?v=2.9.19"></script>
-  <script src="assets/js/main.js?v=2.9.19"></script>
+  <script src="assets/js/cloud-config.js?v=2.9.20"></script>
+  <script src="assets/js/posts.js?v=2.9.20"></script>
+
+    <script src="assets/js/profile.js?v=2.9.20"></script>
+  <script src="assets/js/main.js?v=2.9.20"></script>
   <script>
     (async () => {
       await window.POSTS_READY;
@@ -91,8 +92,13 @@
       document.getElementById("vDate").setAttribute("datetime", p.date);
       document.getElementById("vMeta").innerHTML =
         "<span>约 " + p.minutes + " 分钟</span><span class='dot'>·</span><span>" + p.words + " 字</span>" +
+        (typeof window.postViewsHTML === "function"
+          ? "<span class='dot'>·</span>" + window.postViewsHTML(slug) : "") +
         (p.tags || []).map((t) => "<span class='chip'>" + t + "</span>").join("");
       document.getElementById("vBody").innerHTML = p.body;
+      if (typeof window.recordPostView === "function") {
+        window.recordPostView(slug).catch(() => {});
+      }
     })();
   </script>
   <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js")})}</script>

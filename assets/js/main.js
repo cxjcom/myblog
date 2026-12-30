@@ -31,6 +31,30 @@ const escapeHTML = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/* 搜索关键词高亮：支持空格分隔的多关键词，先转义再包 <mark> */
+function highlightQuery(text, q) {
+  const raw = String(text == null ? "" : text);
+  const tokens = String(q || "").trim().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!tokens.length) return escapeHTML(raw);
+  const lower = raw.toLowerCase();
+  let out = "";
+  let i = 0;
+  while (i < raw.length) {
+    let hit = null;
+    for (const t of tokens) {
+      if (lower.startsWith(t.toLowerCase(), i)) { hit = t; break; }
+    }
+    if (hit) {
+      out += "<mark>" + escapeHTML(raw.slice(i, i + hit.length)) + "</mark>";
+      i += hit.length;
+    } else {
+      out += escapeHTML(raw[i]);
+      i += 1;
+    }
+  }
+  return out;
+}
+
 const ICONS = {
   search:
     '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
@@ -57,7 +81,7 @@ function initDecor() {
       <div class="search-panel">
         <div class="search-panel-head">
           ${ICONS.search}
-          <input type="text" placeholder="搜索文章标题、摘要、标签…" aria-label="搜索文章"/>
+          <input type="text" placeholder="搜索文章标题、摘要、标签、正文…" aria-label="搜索文章"/>
           <span class="kbd">Esc</span>
         </div>
         <div class="search-results"></div>
@@ -431,6 +455,7 @@ function initNav() {
 
 /* ---------------- 全局搜索 ---------------- */
 let searchSelected = -1;
+let searchSeq = 0;
 function initSearch() {
   const overlay = $(".search-overlay");
   if (!overlay) return;
@@ -480,52 +505,45 @@ function initSearch() {
     }
   });
 
-  function renderResults(q) {
+  function viewText(slug) {
+    return typeof window.formatPostViews === "function" ? window.formatPostViews(window.getPostViews(slug)) + " 浏览" : "";
+  }
+
+  function searchItemHTML(p, q, snippet) {
+    const title = highlightQuery(p.title, q);
+    const summary = highlightQuery(snippet || p.summary || "", q);
+    return `<a class="search-item" href="${postUrl(p.slug)}">
+      <h4>${title}</h4>
+      <p>${summary}</p>
+      <span class="search-tags">${p.date}${viewText(p.slug) ? " · " + viewText(p.slug) : ""} · ${(p.tags || []).map(escapeHTML).join(" / ")}</span>
+    </a>`;
+  }
+
+  async function renderResults(q) {
     searchSelected = -1;
     const query = q.toLowerCase();
     if (!window.POSTS) return;
-    const list = query
-      ? window.POSTS.filter(
-          (p) =>
-            p.title.toLowerCase().includes(query) ||
-            p.summary.toLowerCase().includes(query) ||
-            p.tags.some((t) => t.toLowerCase().includes(query)) ||
-            (p.keywords || "").toLowerCase().includes(query)
-        )
-      : [...window.POSTS].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-
-    if (!list.length) {
+    const seq = ++searchSeq;
+    if (!query) {
+      const recent = [...window.POSTS].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+      resultsBox.innerHTML =
+        `<div class="search-empty" style="padding:10px 14px;text-align:left">最近文章</div>` +
+        recent.map((p) => searchItemHTML(p, "", "")).join("");
+      return;
+    }
+    resultsBox.innerHTML = '<div class="search-empty">搜索中…</div>';
+    let results = [];
+    try {
+      results = (await window.searchPosts(q)) || [];
+    } catch (e) {}
+    if (seq !== searchSeq) return;
+    if (!results.length) {
       resultsBox.innerHTML = `<div class="search-empty">没有找到与「${escapeHTML(q)}」相关的文章 🙈</div>`;
       return;
     }
-    const label = query ? `共 ${list.length} 条结果` : "最近文章";
     resultsBox.innerHTML =
-      `<div class="search-empty" style="padding:10px 14px;text-align:left">${label}</div>` +
-      list
-        .map((p) => {
-          const title = highlight(p.title, q);
-          const summary = highlight(p.summary, q);
-          return `<a class="search-item" href="${postUrl(p.slug)}">
-            <h4>${title}</h4>
-            <p>${summary}</p>
-            <span class="search-tags">${p.date} · ${p.tags.map(escapeHTML).join(" / ")}</span>
-          </a>`;
-        })
-        .join("");
-  }
-
-  function highlight(text, q) {
-    const safe = escapeHTML(text);
-    if (!q) return safe;
-    const idx = text.toLowerCase().indexOf(q.toLowerCase());
-    if (idx < 0) return safe;
-    return (
-      escapeHTML(text.slice(0, idx)) +
-      "<mark>" +
-      escapeHTML(text.slice(idx, idx + q.length)) +
-      "</mark>" +
-      escapeHTML(text.slice(idx + q.length))
-    );
+      `<div class="search-empty" style="padding:10px 14px;text-align:left">共 ${results.length} 条结果</div>` +
+      results.map(({ post, snippet }) => searchItemHTML(post, q, snippet)).join("");
   }
 }
 
@@ -642,8 +660,9 @@ function initTyped() {
 }
 
 /* ---------------- 卡片渲染 ---------------- */
-function postCard(p, delay = 0, manage = false) {
+function postCard(p, delay = 0, manage = false, snippetHtml = "") {
   const link = p.url || postUrl(p.slug);
+  const viewsHtml = typeof window.postViewsHTML === "function" ? window.postViewsHTML(p.slug) : "";
   const inner = `
     <div class="post-card-body">
       <div class="post-card-top">
@@ -651,9 +670,10 @@ function postCard(p, delay = 0, manage = false) {
         <time class="post-date" datetime="${p.date}">${p.date}</time>
       </div>
       <h3>${escapeHTML(p.title)}</h3>
-      <p class="post-summary">${escapeHTML(p.summary)}</p>
+      <p class="post-summary">${snippetHtml || escapeHTML(p.summary)}</p>
       <div class="post-meta">
         <span>约 ${p.minutes} 分钟</span><span class="dot">·</span><span>${p.words} 字</span>
+        ${viewsHtml ? '<span class="dot">·</span>' + viewsHtml : ""}
       </div>
     </div>`;
   if (!manage) {
@@ -809,7 +829,10 @@ function initBlog() {
   const searchInput = $("#blogSearch");
   const countEl = $("#postCount");
   const emptyEl = $("#emptyState");
+  const sortEl = $("#blogSort");
   let activeTag = "全部";
+  let activeSort = sortEl ? sortEl.value : "date";
+  let renderSeq = 0;
 
   const tags = ["全部", ...new Set(window.POSTS.flatMap((p) => p.tags))];
   chipsBox.innerHTML = tags
@@ -827,19 +850,32 @@ function initBlog() {
     render();
   });
   if (searchInput) searchInput.addEventListener("input", render);
+  if (sortEl) sortEl.addEventListener("change", () => { activeSort = sortEl.value; render(); });
 
-  function render() {
-    const q = (searchInput ? searchInput.value.trim().toLowerCase() : "");
-    const list = window.POSTS.filter((p) => {
-      const tagOk = activeTag === "全部" || p.tags.includes(activeTag);
-      const qOk =
-        !q ||
-        p.title.toLowerCase().includes(q) ||
-        p.summary.toLowerCase().includes(q) ||
-        p.tags.some((t) => t.toLowerCase().includes(q));
-      return tagOk && qOk;
-    }).sort(byDateDesc);
-    grid.innerHTML = list.map((p, i) => postCard(p, i * 0.06)).join("");
+  async function render() {
+    const q = (searchInput ? searchInput.value.trim() : "");
+    const seq = ++renderSeq;
+    let results;
+    if (q) {
+      if (countEl) countEl.textContent = "搜索中…";
+      try { results = (await window.searchPosts(q)) || []; } catch (e) { results = []; }
+      if (seq !== renderSeq) return;
+    } else {
+      results = window.POSTS.map((p) => ({ post: p, snippet: "" }));
+    }
+    const list = results
+      .filter(({ post }) => activeTag === "全部" || (post.tags || []).includes(activeTag))
+      .sort((a, b) => {
+        if (activeSort === "views") {
+          const va = typeof window.getPostViews === "function" ? window.getPostViews(a.post.slug) : 0;
+          const vb = typeof window.getPostViews === "function" ? window.getPostViews(b.post.slug) : 0;
+          if (vb !== va) return vb - va;
+        }
+        return byDateDesc(a.post, b.post);
+      });
+    grid.innerHTML = list
+      .map(({ post, snippet }, i) => postCard(post, i * 0.06, false, snippet ? highlightQuery(snippet, q) : ""))
+      .join("");
     if (countEl) countEl.textContent = `共 ${list.length} 篇`;
     if (emptyEl) emptyEl.hidden = list.length > 0;
     observeReveals();
@@ -911,6 +947,17 @@ function initPostPage() {
   const meta = window.POSTS.find((p) => p.slug === document.body.dataset.slug);
   const sorted = [...window.POSTS].sort(byDateDesc);
   const idx = sorted.findIndex((p) => p.slug === (meta && meta.slug));
+
+  /* 浏览量：在文章元信息末尾显示计数，并记录本次访问 */
+  if (meta) {
+    const metaBox = $(".article-meta");
+    if (metaBox && !metaBox.querySelector("[data-view-count]") && typeof window.postViewsHTML === "function") {
+      metaBox.insertAdjacentHTML("beforeend", window.postViewsHTML(meta.slug));
+    }
+    if (typeof window.recordPostView === "function") {
+      window.recordPostView(meta.slug).catch(() => {});
+    }
+  }
 
   /* 阅读进度条 */
   const bar = document.createElement("div");

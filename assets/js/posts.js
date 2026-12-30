@@ -103,8 +103,198 @@ function customPostUrl(slug) {
   return POSTS_ROOT + "post.html?slug=" + encodeURIComponent(slug);
 }
 
+/* ============================================================
+   浏览量：云端 KV（/api/views）优先；本地开发走 /api/views；
+   都不可用时退回浏览器 localStorage，保证页面仍可显示计数
+   ============================================================ */
+window.VIEWS = {};
+const VIEWS_LOCAL_KEY = "blog.views.local.v1";
+const IS_LOCAL_HOST = ["127.0.0.1", "localhost"].includes(location.hostname);
+
+function readLocalViewExtras() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEWS_LOCAL_KEY) || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch (e) { return {}; }
+}
+
+function writeLocalViewExtras(v) {
+  try { localStorage.setItem(VIEWS_LOCAL_KEY, JSON.stringify(v)); } catch (e) {}
+}
+
+function normalizeViewCount(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+window.formatPostViews = function (n) {
+  return normalizeViewCount(n).toLocaleString("zh-CN");
+};
+window.getPostViews = function (slug) {
+  return normalizeViewCount((window.VIEWS || {})[slug]);
+};
+window.postViewsHTML = function (slug) {
+  const safe = String(slug == null ? "" : slug).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return `<span class="post-views"><span data-view-count="${safe}">${window.formatPostViews(window.getPostViews(slug))}</span> 浏览</span>`;
+};
+
+function syncViewBadges(slug) {
+  if (!slug) return;
+  const value = window.formatPostViews(window.getPostViews(slug));
+  [...document.querySelectorAll("[data-view-count]")].forEach((el) => {
+    if (el.dataset.viewCount === String(slug)) el.textContent = value;
+  });
+}
+
+window.VIEWS_READY = (async () => {
+  let base = {};
+  if (!IS_LOCAL_HOST) {
+    try {
+      const cloud = await cfGet("views");
+      if (cloud && typeof cloud === "object" && !Array.isArray(cloud)) base = cloud;
+    } catch (e) {}
+  }
+  if (!Object.keys(base).length) {
+    try {
+      const r = await fetch(POSTS_ROOT + "data/views.json?v=" + Date.now(), { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && typeof j === "object" && !Array.isArray(j)) base = j;
+      }
+    } catch (e) {}
+  }
+  const out = {};
+  Object.keys(base).forEach((k) => {
+    const n = normalizeViewCount(base[k]);
+    if (n) out[k] = n;
+  });
+  const extras = readLocalViewExtras();
+  Object.keys(extras).forEach((k) => {
+    const n = normalizeViewCount(extras[k]);
+    if (n) out[k] = (out[k] || 0) + n;
+  });
+  window.VIEWS = out;
+  return out;
+})();
+
+window.recordPostView = async function (slug) {
+  if (!slug) return 0;
+  try { await window.VIEWS_READY; } catch (e) {}
+  const key = "blog.viewed." + slug;
+  let seen = false;
+  try { seen = sessionStorage.getItem(key) === "1"; } catch (e) {}
+  if (seen) {
+    syncViewBadges(slug);
+    return window.getPostViews(slug);
+  }
+  let count = null;
+  if (IS_LOCAL_HOST) {
+    try {
+      const r = await fetch("/api/views", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.ok) count = normalizeViewCount(j.views);
+    } catch (e) {}
+  } else if (window.CLOUD_API) {
+    try {
+      const base = String(window.CLOUD_API).replace(/\/+$/, "");
+      const r = await fetch(base + "/api/views", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.ok) count = normalizeViewCount(j.views);
+    } catch (e) {}
+  }
+  if (count === null) {
+    /* 没有云端/本地接口时，至少在本机浏览器里累计 */
+    const extras = readLocalViewExtras();
+    extras[slug] = normalizeViewCount(extras[slug]) + 1;
+    writeLocalViewExtras(extras);
+    count = window.getPostViews(slug) + 1;
+  }
+  window.VIEWS[slug] = count;
+  try { sessionStorage.setItem(key, "1"); } catch (e) {}
+  syncViewBadges(slug);
+  return count;
+};
+
+/* ============================================================
+   全文搜索：标题 / 摘要 / 标签 / 关键词 + 正文
+   内置文章正文按需抓取 posts/<slug>.html，自定义文章直接用 body
+   ============================================================ */
+function htmlToPlainText(html) {
+  const s = String(html || "");
+  try {
+    const doc = new DOMParser().parseFromString(s, "text/html");
+    return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+  } catch (e) {
+    return s.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  }
+}
+
+function postSearchText(p) {
+  if (!p) return Promise.resolve("");
+  if (typeof p.__searchText === "string") return Promise.resolve(p.__searchText);
+  if (p.__searchTextPromise) return p.__searchTextPromise;
+  p.__searchTextPromise = (async () => {
+    let text = "";
+    if (p.body) {
+      text = htmlToPlainText(p.body);
+    } else {
+      try {
+        const r = await fetch(POSTS_ROOT + "posts/" + encodeURIComponent(p.slug) + ".html", { cache: "force-cache" });
+        if (r.ok) {
+          const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+          const bodyEl = doc.querySelector(".post-body");
+          text = ((bodyEl ? bodyEl.textContent : doc.body.textContent) || "").replace(/\s+/g, " ").trim();
+        }
+      } catch (e) {}
+    }
+    p.__searchText = text;
+    return text;
+  })();
+  return p.__searchTextPromise;
+}
+
+window.searchPosts = async function (query) {
+  const tokens = String(query || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const posts = Array.isArray(window.POSTS) ? window.POSTS : [];
+  if (!tokens.length) return [];
+  await Promise.all(posts.map(postSearchText));
+  const matches = [];
+  for (const p of posts) {
+    const meta = [p.title || "", p.summary || "", (p.tags || []).join(" "), p.keywords || ""].join(" ").toLowerCase();
+    const body = String(p.__searchText || "").toLowerCase();
+    if (!tokens.every((t) => (meta + " " + body).includes(t))) continue;
+    let snippet = "";
+    if (tokens.some((t) => !meta.includes(t) && body.includes(t))) {
+      const text = p.__searchText || "";
+      const lower = text.toLowerCase();
+      let pos = -1;
+      for (const t of tokens) {
+        const i = lower.indexOf(t);
+        if (i >= 0 && (pos < 0 || i < pos)) pos = i;
+      }
+      if (pos >= 0) {
+        const start = Math.max(0, pos - 42);
+        const end = Math.min(text.length, pos + 96);
+        snippet = (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+      }
+    }
+    matches.push({ post: p, snippet });
+  }
+  return matches;
+};
+
 /* 把仓库文章与本机覆盖合并进 window.POSTS；列表页等待 POSTS_READY 后再渲染 */
 window.POSTS_READY = (async () => {
+  const viewsReady = window.VIEWS_READY;
   /* 已删除的内置文章：云端 KV 优先，回退 data/deleted-posts.json */
   let deleted = null;
   try {
@@ -138,6 +328,7 @@ window.POSTS_READY = (async () => {
   const customs = window.REPO_POSTS.map((p) => ({ ...p, custom: true, url: customPostUrl(p.slug) }));
   const builtins = window.BUILTIN_POSTS.filter((p) => p && !hidden.has(String(p.slug)));
   const byDate = (a, b) => String(b.date || "").localeCompare(String(a.date || ""));
+  try { await viewsReady; } catch (e) {}
   window.POSTS = [...customs, ...builtins].sort(byDate);
   document.dispatchEvent(new CustomEvent("postsready"));
   return window.POSTS;

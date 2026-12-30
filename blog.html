@@ -8,7 +8,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0f0e">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/style.css?v=2.9.19">
+  <link rel="stylesheet" href="assets/css/style.css?v=2.9.20">
   <script>
     (function () {
       try {
@@ -60,15 +60,19 @@
     <div class="page-head">
       <span class="kicker">Blog</span>
       <h1>博客 <span class="gradient-text">文章</span></h1>
-      <p>这里收录了我写过的所有文章。可以用右上角的搜索框（或按 <span class="kbd">Ctrl</span> + <span class="kbd">K</span>）全站搜索，也可以按标签浏览。</p>
+      <p>这里收录了我写过的所有文章。可以用右上角的搜索框（或按 <span class="kbd">Ctrl</span> + <span class="kbd">K</span>）搜索标题、摘要、标签和正文，也可以按标签浏览、按浏览量排序。</p>
     </div>
 
     <div class="toolbar">
       <label class="search-box">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="blogSearch" type="text" placeholder="在本页筛选：标题 / 摘要 / 标签…" aria-label="筛选文章">
+        <input id="blogSearch" type="text" placeholder="搜索标题 / 摘要 / 标签 / 正文…" aria-label="搜索文章">
       </label>
       <div class="tag-chips" id="tagChips"></div>
+      <select id="blogSort" class="sort-select" aria-label="文章排序">
+        <option value="date">最新发布</option>
+        <option value="views">最多浏览</option>
+      </select>
       <span class="result-count" id="postCount"></span>
       
     </div>
@@ -99,10 +103,11 @@
     </div>
   </footer>
 
-  <script src="assets/js/posts.js?v=2.9.19"></script>
-<script src="assets/js/cloud-config.js?v=2.9.19"></script>
-    <script src="assets/js/profile.js?v=2.9.19"></script>
-  <script src="assets/js/main.js?v=2.9.19"></script>
+  <script src="assets/js/cloud-config.js?v=2.9.20"></script>
+  <script src="assets/js/posts.js?v=2.9.20"></script>
+
+    <script src="assets/js/profile.js?v=2.9.20"></script>
+  <script src="assets/js/main.js?v=2.9.20"></script>
   <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js")})}</script>
 </body>
 </html>
