@@ -4,7 +4,13 @@
 >
 > 云端相册上传与数据读写共用这个 Worker 和 `BLOG_DATA` 绑定：`POST /api/upload`（需登录令牌）上传图片到 KV 的 `media:*` 键，`GET /media/<id>` 公开读取。单张图片上限 12MB，无需额外配置。
 >
-> 文章浏览量同样共用这个 Worker：`GET /api/views` 公开读取全部计数，`POST /api/views`（JSON `{ "slug": "文章标识" }`）公开为对应文章 +1，计数保存在 KV 的 `views` 键。更新 `worker.js` 后记得重新 Deploy。
+> 文章浏览量同样共用这个 Worker：`GET /api/views` 公开读取全部计数，`POST /api/views`（JSON `{ "slug": "文章标识" }`）公开为对应文章原子 +1（每次进入计一次），计数保存在 D1 数据库 `blog-views` 的 `views` 表，绑定变量为 `BLOG_VIEWS`。已配置在 `wrangler.toml`；若在面板重新部署，需要在 Pages 项目 Settings → Bindings 添加 D1 绑定 `BLOG_VIEWS` → `blog-views`，并确保执行过：
+>
+> ```sql
+> CREATE TABLE IF NOT EXISTS views (slug TEXT PRIMARY KEY, views INTEGER NOT NULL DEFAULT 0);
+> ```
+>
+> 更新 `worker.js` 后记得重新 Deploy。
 
 ## 第一步：创建 KV 存储桶
 

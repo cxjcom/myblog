@@ -5,6 +5,7 @@
  *
  * Pages 项目环境变量配置（Settings → 环境变量）：
  *   KV 绑定：BLOG_DATA
+ *   D1 绑定：BLOG_VIEWS（表 views：slug TEXT PRIMARY KEY, views INTEGER）
  *   Secret：ADMIN_PASS（云端登录密码）
  *   Secret：API_SIGN（令牌签名密钥）
  *   Secret：BREVO_KEY（Brevo API Key，用于发送验证码邮件）
@@ -13,7 +14,6 @@
  */
 
 const NAMES = ["profile", "posts", "deleted-posts", "album", "music", "mood"];
-const VIEWS_KEY = "views";
 const VIEW_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"]);
@@ -125,19 +125,22 @@ async function serveMedia(pathname, env) {
   });
 }
 
-/* 文章浏览量：GET 公开读取全部计数；POST {slug} 公开 +1（每次进入文章页计一次） */
+/* 文章浏览量：D1 强一致存储；GET 公开读取全部计数；POST {slug} 原子 +1（每次进入计一次） */
 async function handleViews(request, env) {
+  const db = env.BLOG_VIEWS;
+  if (!db) return json({ ok: false, message: "浏览量存储未配置（缺少 D1 绑定 BLOG_VIEWS）" }, 500);
+
   if (request.method === "GET") {
     try {
-      const raw = await env.BLOG_DATA.get(VIEWS_KEY);
-      let views = {};
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) views = parsed;
+      const res = await db.prepare("SELECT slug, views FROM views").all();
+      const views = {};
+      for (const row of res.results || []) {
+        const n = Number(row.views);
+        if (row.slug && Number.isFinite(n)) views[row.slug] = Math.max(0, Math.floor(n));
       }
       return json({ ok: true, data: views });
     } catch (e) {
-      return json({ ok: true, data: {} });
+      return json({ ok: false, message: "读取浏览量失败" }, 500);
     }
   }
   if (request.method !== "POST") return json({ ok: false, message: "不支持的请求方法" }, 405);
@@ -148,22 +151,15 @@ async function handleViews(request, env) {
   const slug = String((body && body.slug) || "");
   if (!VIEW_SLUG_RE.test(slug)) return json({ ok: false, message: "文章标识不合法" }, 400);
 
-  let views = {};
   try {
-    const raw = await env.BLOG_DATA.get(VIEWS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) views = parsed;
-    }
-  } catch (e) {}
-  const n = Math.max(0, parseInt(views[slug], 10) || 0) + 1;
-  views[slug] = n;
-  try {
-    await env.BLOG_DATA.put(VIEWS_KEY, JSON.stringify(views));
+    const row = await db
+      .prepare("INSERT INTO views (slug, views) VALUES (?, 1) ON CONFLICT(slug) DO UPDATE SET views = views + 1 RETURNING views")
+      .bind(slug)
+      .first();
+    return json({ ok: true, slug, views: Math.max(0, Number(row && row.views) || 1) });
   } catch (e) {
     return json({ ok: false, message: "浏览量保存失败" }, 500);
   }
-  return json({ ok: true, slug, views: n });
 }
 
 function b64url(bytes) {
