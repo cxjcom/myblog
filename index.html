@@ -15,18 +15,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" as="image" href="assets/img/hero/galaxy-cutout.webp?v=1.7.3">
-  <script>
-    /* 每个浏览会话只在第一次进入站点时播放进入动画；返回首页时提前跳过，避免首屏闪烁 */
-    (function () {
-      try {
-        if (sessionStorage.getItem("intro.played.v1") === "1") {
-          document.documentElement.classList.remove("intro-open");
-          document.documentElement.classList.add("intro-skipped");
-        }
-      } catch (e) {}
-    })();
-  </script>
-  <link rel="stylesheet" href="assets/css/style.css?v=2.9.17">
+  <link rel="stylesheet" href="assets/css/style.css?v=2.9.18">
   <noscript><style>html.intro-open{overflow:auto!important}html.intro-open body>:not(.intro-gate){visibility:visible!important}.intro-gate{display:none!important}html.intro-open body>:not(.intro-gate) *{animation-play-state:running!important}</style></noscript>
   <script>
     (function () {
@@ -445,11 +434,11 @@
     </div>
   </footer>
 
-  <script src="assets/js/posts.js?v=2.9.17"></script>
-<script src="assets/js/cloud-config.js?v=2.9.17"></script>
-    <script src="assets/js/profile.js?v=2.9.17"></script>
-  <script src="assets/js/main.js?v=2.9.17"></script>
-  <script src="assets/js/intro.js?v=2.9.17"></script>
+  <script src="assets/js/posts.js?v=2.9.18"></script>
+<script src="assets/js/cloud-config.js?v=2.9.18"></script>
+    <script src="assets/js/profile.js?v=2.9.18"></script>
+  <script src="assets/js/main.js?v=2.9.18"></script>
+  <script src="assets/js/intro.js?v=2.9.18"></script>
   <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("sw.js")})}</script>
 </body>
 </html>

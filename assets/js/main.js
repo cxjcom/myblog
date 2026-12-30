@@ -1121,13 +1121,9 @@ function startSite() {
 document.addEventListener("DOMContentLoaded", () => {
   /* 首页进入动画期间不初始化重动画（星空彗星、光标光晕、打字机等），
      动画关闭后再启动站点，避免与进入动画争抢主线程和合成层。 */
-  const introGate = document.getElementById("introGate");
-  if (introGate && !document.documentElement.classList.contains("intro-skipped")) {
+  if (document.getElementById("introGate")) {
     document.addEventListener("intro:closed", startSite, { once: true });
   } else {
-    /* 本会话已经看过进入动画：移除星门，直接启动首页特效与内容 */
-    if (introGate) introGate.remove();
-    document.documentElement.classList.remove("intro-open");
     startSite();
   }
 });

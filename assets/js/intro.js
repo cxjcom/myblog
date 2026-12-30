@@ -6,20 +6,11 @@
 "use strict";
 
 (function () {
-  const INTRO_PLAYED_KEY = "intro.played.v1";
-
-  function markIntroPlayed() {
-    try {
-      sessionStorage.setItem(INTRO_PLAYED_KEY, "1");
-    } catch (e) {}
-  }
-
   function initIntro() {
     const gate = document.getElementById("introGate");
     if (!gate) return;
 
     const root = document.documentElement;
-    if (root.classList.contains("intro-skipped")) return;
     const btn = document.getElementById("introEnter");
     const fill = document.getElementById("introFill");
     const percent = document.getElementById("introPercent");
@@ -362,7 +353,6 @@
     function leave() {
       if (!ready || leaving) return;
       leaving = true;
-      markIntroPlayed();
       cancelAnimationFrame(rafId);
       gate.classList.add("is-leaving");
 
