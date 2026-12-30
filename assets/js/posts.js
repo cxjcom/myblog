@@ -149,10 +149,14 @@ function syncViewBadges(slug) {
 
 window.VIEWS_READY = (async () => {
   let base = {};
+  let cloudOk = false;
   if (!IS_LOCAL_HOST) {
     try {
       const cloud = await cfGet("views");
-      if (cloud && typeof cloud === "object" && !Array.isArray(cloud)) base = cloud;
+      if (cloud && typeof cloud === "object" && !Array.isArray(cloud)) {
+        base = cloud;
+        cloudOk = true;
+      }
     } catch (e) {}
   }
   if (!Object.keys(base).length) {
@@ -169,7 +173,8 @@ window.VIEWS_READY = (async () => {
     const n = normalizeViewCount(base[k]);
     if (n) out[k] = n;
   });
-  const extras = readLocalViewExtras();
+  /* 云端可用时以云端为准；只有云端不可用才叠加本机兜底计数 */
+  const extras = cloudOk ? {} : readLocalViewExtras();
   Object.keys(extras).forEach((k) => {
     const n = normalizeViewCount(extras[k]);
     if (n) out[k] = (out[k] || 0) + n;
@@ -181,10 +186,11 @@ window.VIEWS_READY = (async () => {
 window.recordPostView = async function (slug) {
   if (!slug) return 0;
   try { await window.VIEWS_READY; } catch (e) {}
-  const key = "blog.viewed." + slug;
-  let seen = false;
-  try { seen = sessionStorage.getItem(key) === "1"; } catch (e) {}
-  if (seen) {
+  /* v2：只有云端/本地服务器确认成功才标记 cloud；兜底计数标记 local，云端恢复后可补计 */
+  const key = "blog.viewed.v2." + slug;
+  let seen = "";
+  try { seen = sessionStorage.getItem(key) || ""; } catch (e) {}
+  if (seen === "cloud") {
     syncViewBadges(slug);
     return window.getPostViews(slug);
   }
@@ -212,14 +218,26 @@ window.recordPostView = async function (slug) {
     } catch (e) {}
   }
   if (count === null) {
-    /* 没有云端/本地接口时，至少在本机浏览器里累计 */
+    /* 没有云端/本地接口时，至少在本机浏览器里累计；同会话已兜底过则不重复加 */
+    if (seen === "local") {
+      syncViewBadges(slug);
+      return window.getPostViews(slug);
+    }
     const extras = readLocalViewExtras();
     extras[slug] = normalizeViewCount(extras[slug]) + 1;
     writeLocalViewExtras(extras);
     count = window.getPostViews(slug) + 1;
+    try { sessionStorage.setItem(key, "local"); } catch (e) {}
+  } else {
+    /* 服务器已记录：清掉该文章的本机兜底增量，避免之后重复叠加 */
+    const extras = readLocalViewExtras();
+    if (Object.prototype.hasOwnProperty.call(extras, slug)) {
+      delete extras[slug];
+      writeLocalViewExtras(extras);
+    }
+    try { sessionStorage.setItem(key, "cloud"); } catch (e) {}
   }
   window.VIEWS[slug] = count;
-  try { sessionStorage.setItem(key, "1"); } catch (e) {}
   syncViewBadges(slug);
   return count;
 };
